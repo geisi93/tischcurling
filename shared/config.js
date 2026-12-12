@@ -4,12 +4,8 @@
 export const TABLE_W = 0.70;
 export const TABLE_L = 0.90;
 
-// Drei Schultische, leicht schief aneinandergeschoben (wie in der Skizze).
-export const TABLES = [
-  { x0: -TABLE_W / 2 - 0.006, x1: TABLE_W / 2 - 0.006, y0: 0, y1: TABLE_L },
-  { x0: -TABLE_W / 2 + 0.010, x1: TABLE_W / 2 + 0.010, y0: TABLE_L, y1: 2 * TABLE_L },
-  { x0: -TABLE_W / 2, x1: TABLE_W / 2, y0: 2 * TABLE_L, y1: 3 * TABLE_L },
-];
+// Drei Schultische, exakt der Länge nach aneinandergereiht.
+export const TABLES = [0, 1, 2].map(i => ({ x0: -TABLE_W / 2, x1: TABLE_W / 2, y0: i * TABLE_L, y1: (i + 1) * TABLE_L }));
 export const TOTAL_L = 3 * TABLE_L;
 
 // Erste rote Linie (Abwurflinie) und zweite rote Linie (Ziellinie).
