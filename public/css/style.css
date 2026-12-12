@@ -144,3 +144,4 @@ input:focus, select:focus { outline: none; border-color: var(--o); }
 }
 #tools .practice-only { display: none; }
 #tools.practice .practice-only { display: block; }
+#envbadge { position: fixed; left: 50%; bottom: 2px; transform: translateX(-50%); background: #7b2cbf; color: white; font-size: 10px; font-weight: bold; letter-spacing: 1px; padding: 1px 8px; border-radius: 6px; z-index: 40; pointer-events: none; opacity: .85; }

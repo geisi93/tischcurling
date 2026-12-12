@@ -39,9 +39,16 @@ Spielfeld- und Physik-Parameter stehen in `shared/config.js`.
 
 ## Deployment
 
-Google Cloud Run (Projekt `tischcurling-geisi`, Region `europe-west1`). Es läuft nur eine Instanz, weil die Spielräume im Speicher liegen:
+Google Cloud Run (Projekt `tischcurling-geisi`, Region `europe-west1`), je eine Instanz, weil die Spielräume im Speicher liegen.
 
-```bash
-gcloud run deploy tischcurling --source . --project tischcurling-geisi --region europe-west1 \
-  --allow-unauthenticated --max-instances 1 --timeout 3600 --session-affinity
+| Umgebung | Dienst | Adresse |
+|---|---|---|
+| Test | `tischcurling-test` | https://tischcurling.test.geisi.at |
+| Prod | `tischcurling` | https://tischcurling.geisi.at |
+
+Ablauf: Zuerst auf Test, nach Freigabe wird **dasselbe Image** auf Prod übernommen.
+
+```powershell
+./scripts/deploy-test.ps1     # aktuellen Stand bauen und auf Test deployen
+./scripts/promote-prod.ps1    # Test-Image unverändert auf Prod übernehmen
 ```

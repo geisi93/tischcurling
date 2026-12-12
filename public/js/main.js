@@ -107,7 +107,15 @@ function onMessage(m) {
       break;
     case 'error':
       toast(m.msg, 'bad');
-      if (!app.state && app.mode === 'online') { show('s-menu'); }
+      if (!app.state && app.mode === 'online') { show('s-menu');
+
+// Testumgebung kennzeichnen
+if (/(^|\.)test\.|-test-|localhost/.test(location.hostname)) {
+  const b = document.createElement('div');
+  b.id = 'envbadge';
+  b.textContent = location.hostname.includes('localhost') ? 'LOKAL' : 'TEST';
+  document.body.appendChild(b);
+} }
       break;
     case 'kicked':
       toast('Das Spiel wurde in einem anderen Fenster geöffnet.', 'bad', 5000);
