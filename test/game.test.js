@@ -118,10 +118,13 @@ test('Eigene Flasche fällt nach Kollision, andere bleibt stehen -> gültig, kei
   assert.ok(found > 0, 'Szenario nicht gefunden');
 });
 
-test('Eigene Flasche fällt ohne Treffer vom Tisch -> ungültig', () => {
+test('Eigene Flasche fällt ohne Treffer vom Tisch -> gültig, raus, kein Punkt', () => {
   const g = started(); g.chooseColor('A', 'yellow');
   const r = g.throw('A', rel(4.2));
-  assert.equal(r.reason, 'thrownDown');
+  assert.equal(r.valid, true);
+  assert.equal(r.out, true);
+  assert.equal(r.reason, null);
+  assert.deepEqual(g.state.bottles, []);
 });
 
 test('Falsche Reihenfolge wird abgelehnt', () => {

@@ -118,11 +118,13 @@ export class Game {
       const knockedOut = before.filter(b => !alive.has(b.id)).map(b => b.id);
       // Eigene Flasche durch eine Kollision umgefallen/vom Tisch: gültig, der Tisch bleibt wie er ist.
       const traded = !mine && sim.thrownHit;
-      if (!mine && !traded) result.reason = 'thrownDown';
-      else if (mine && !behindLine2(mine.y)) result.reason = 'short';
+      // Ohne Treffer weg = über das Spielfeld hinaus: gültiger Zug, einfach kein Punkt.
+      const out = !mine && !sim.thrownHit;
+      if (mine && !behindLine2(mine.y)) result.reason = 'short';
       else {
         result.valid = true;
         result.traded = traded;
+        result.out = out;
         result.knockedOut = knockedOut;
         s.bottles = sim.final;
       }

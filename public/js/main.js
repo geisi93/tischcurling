@@ -281,7 +281,6 @@ function escapeHtml(t) {
 const REASONS = {
   line: 'Ungültig – nicht vor der roten Linie losgelassen!',
   pushTip: 'Umgefallen beim Anschieben – Zug verloren!',
-  thrownDown: 'Eigene Flasche umgefallen – Zug ungültig!',
   short: 'Nicht über die Gültigkeitslinie – Flasche kommt weg!',
 };
 
@@ -305,8 +304,9 @@ async function playThrowResult(r) {
     let text = pts ? `${COLOR_NAME[r.color]}: Flasche steht – ${pts} ${pts === 1 ? 'Punkt' : 'Punkte'}` : 'Flasche steht';
     if (r.traded && r.knockedOut.length) text = `💥 Abtausch! ${r.knockedOut.length > 1 ? r.knockedOut.length + ' Flaschen' : '1 Flasche'} und die eigene sind raus`;
     else if (r.traded) text = 'Eigene Flasche ist raus – der Tisch bleibt, wie er ist';
+    else if (r.out) text = 'Über das Spielfeld hinaus – kein Punkt';
     else if (r.knockedOut.length) text = `💥 ${r.knockedOut.length} Flasche${r.knockedOut.length > 1 ? 'n' : ''} rausgeschossen! ` + (pts ? `(+${pts})` : '');
-    toast(text, 'good');
+    toast(text, r.out ? '' : 'good');
     app.display = r.state.round?.kind && !r.roundEnd ? r.state.bottles : (r.roundEnd ? r.roundEnd.bottles : r.state.bottles);
     scene.syncBottles(app.display);
   } else {
