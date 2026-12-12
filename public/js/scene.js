@@ -205,7 +205,22 @@ export class TableScene {
     };
     tape(LINE1_Y, TABLES[0]);
     tape(VALID_Y, TABLES[2]);
-    tape(LINE2_Y, TABLES[2], BAND_W);
+    // 2-Punkte-Band: rote Randlinien, dazwischen schraffiert
+    const t2 = TABLES[2];
+    tape(LINE2_Y, t2, 0.008);
+    tape(LINE2_Y + BAND_W - 0.008, t2, 0.008);
+    const hatch = canvasTex(512, 64, (g, w, h) => {
+      g.clearRect(0, 0, w, h);
+      g.strokeStyle = '#d8141c';
+      g.lineWidth = 7;
+      for (let x = -h; x < w + h; x += 22) { g.beginPath(); g.moveTo(x, h); g.lineTo(x + h, 0); g.stroke(); }
+    });
+    const band = new THREE.Mesh(new THREE.PlaneGeometry(t2.x1 - t2.x0, BAND_W - 0.016),
+      new THREE.MeshStandardMaterial({ map: hatch, transparent: true, roughness: 0.6, polygonOffset: true, polygonOffsetFactor: -2 }));
+    band.rotation.x = -Math.PI / 2;
+    band.position.set((t2.x0 + t2.x1) / 2, H + 0.0007, -(LINE2_Y + BAND_W / 2));
+    band.receiveShadow = true;
+    this.scene.add(band);
     const marker = new THREE.MeshStandardMaterial({ color: 0xcc1a20, roughness: 0.8, polygonOffset: true, polygonOffsetFactor: -2 });
     for (const c of [BIG_CIRCLE, ...SMALL_CIRCLES]) {
       const ring = new THREE.Mesh(new THREE.RingGeometry(c.r - 0.004, c.r + 0.004, 64), marker);

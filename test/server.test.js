@@ -47,7 +47,7 @@ test('Online: erstellen, beitreten, zuschauen, spielen', async () => {
     await b.wait(m => m.t === 'state' && m.state.phase === 'playing');
     a.send({ t: 'drag', x: 0.1, y: 0.2 });
     assert.equal((await c.wait(m => m.t === 'drag')).x, 0.1);
-    a.send({ t: 'throw', input: { kind: 'release', x: 0, y: 0.28, vx: 0, vy: 3.02 } });
+    a.send({ t: 'throw', input: { kind: 'release', x: 0, y: 0.37, vx: 0, vy: 2.97 } });
     const r = await c.wait(m => m.t === 'throwResult');
     assert.equal(r.result.valid, true);
     assert.ok(r.result.sim.frames.length > 10);

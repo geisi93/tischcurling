@@ -8,8 +8,8 @@ export const TABLE_L = 1.10;
 export const TABLES = [0, 1, 2].map(i => ({ x0: -TABLE_W / 2, x1: TABLE_W / 2, y0: i * TABLE_L, y1: (i + 1) * TABLE_L }));
 export const TOTAL_L = 3 * TABLE_L;
 
-// Erste rote Linie (Abwurflinie): bei ca. 1/3 des ersten Tisches.
-export const LINE1_Y = TABLE_L / 3;
+// Erste rote Linie (Abwurflinie): ca. 45 cm vom Tischrand.
+export const LINE1_Y = 0.45;
 // Gültigkeitslinie: ca. letztes Drittel des Spielfelds. Wer drüber kommt, hat einen gültigen Wurf (0 Punkte).
 export const VALID_Y = TOTAL_L * 0.6;
 // Zweite rote Linie: 7,5 cm breites Band am Anfang des Zielbereichs (2 Punkte).
@@ -48,7 +48,7 @@ export const PHYS = {
 export const PUSH = {
   tipAccel: 72,           // m/s² (geglättet über ~70 ms)
   // Wurfhilfe: Tempo wird um den Idealwert herum gedämpft (1 = keine Hilfe)
-  assistCenter: 3.02,
+  assistCenter: 2.97,
   assistFactor: 0.6,
   minThrowSpeed: 0.08,    // darunter gilt Loslassen nur als Hinstellen
 };
