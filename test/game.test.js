@@ -71,7 +71,7 @@ test('Über die Gültigkeitslinie, vor dem Band: gültig, 0 Punkte', () => {
   assert.equal(r2.reason, 'short');
 });
 
-test('Ungültige Züge stellen den Tisch wieder her und zählen als Zug', () => {
+test('Ungültige Züge: nur die geschossene Flasche kommt weg, Zug zählt', () => {
   const g = started(); g.chooseColor('A', 'yellow');
   let r = g.throw('A', rel(V_BIG));
   assert.equal(r.valid, true);

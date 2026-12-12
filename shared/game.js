@@ -126,8 +126,10 @@ export class Game {
         result.knockedOut = knockedOut;
         s.bottles = sim.final;
       }
+      // Ungültig: nur die geschossene Flasche kommt weg, der Rest bleibt, wie er ist.
+      if (!result.valid) s.bottles = sim.final.filter(b => b.id !== id);
     }
-    // Bei ungültigem Wurf bleibt der Tisch wie vor dem Zug.
+    // Ohne Simulation (zu spät losgelassen, beim Anschieben umgefallen) ändert sich am Tisch nichts.
 
     s.round.thrown[color]++;
     const per = s.round.perPlayer;

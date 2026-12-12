@@ -282,7 +282,7 @@ const REASONS = {
   line: 'Ungültig – nicht vor der roten Linie losgelassen!',
   pushTip: 'Umgefallen beim Anschieben – Zug verloren!',
   thrownDown: 'Eigene Flasche umgefallen – Zug ungültig!',
-  short: 'Nicht hinter der zweiten Linie – ungültig!',
+  short: 'Nicht über die Gültigkeitslinie – Flasche kommt weg!',
 };
 
 async function playThrowResult(r) {
@@ -311,12 +311,11 @@ async function playThrowResult(r) {
     scene.syncBottles(app.display);
   } else {
     toast(REASONS[r.reason] || 'Ungültig!', 'bad', 2400);
+    app.display = r.roundEnd ? r.roundEnd.bottles : r.state.bottles;
     if (r.sim) {
       await sleep(1100);
-      scene.syncBottles(r.before);
-      toast('Tisch wird auf den Stand vor dem Zug zurückgestellt', '', 1600);
+      scene.syncBottles(app.display); // geschossene Flasche verschwindet
     }
-    app.display = r.before;
   }
   app.state = r.state;
   updateHud();
