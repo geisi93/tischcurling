@@ -100,7 +100,7 @@ input:focus, select:focus { outline: none; border-color: var(--o); }
 #toast { position: fixed; top: 38%; left: 50%; transform: translate(-50%, -50%); background: rgba(29,36,48,.9); color: white; padding: 14px 22px; border-radius: 14px; font-size: 20px; font-weight: bold; z-index: 15; pointer-events: none; text-align: center; max-width: 90vw; animation: pop .25s ease-out; }
 #toast.good { background: rgba(22, 120, 60, .92); }
 #toast.bad { background: rgba(190, 30, 40, .92); }
-#tempo { position: fixed; right: 18px; bottom: 90px; width: 22px; height: 160px; background: rgba(255,255,255,.8); border-radius: 12px; overflow: hidden; z-index: 10; pointer-events: none; box-shadow: 0 4px 14px rgba(0,0,0,.15); }
+#tempo { position: fixed; left: 14px; bottom: 90px; width: 22px; height: 160px; background: rgba(255,255,255,.8); border-radius: 12px; overflow: hidden; z-index: 10; pointer-events: none; box-shadow: 0 4px 14px rgba(0,0,0,.15); }
 #tempofill { position: absolute; bottom: 0; left: 0; right: 0; height: 0; background: linear-gradient(0deg, #3aa757, #f4c81c 60%, #e2412b); }
 #tempo span { position: absolute; bottom: -2px; left: 50%; transform: translateX(-50%) rotate(-90deg); transform-origin: center; font-size: 10px; display: none; }
 #tools { position: fixed; bottom: max(14px, env(safe-area-inset-bottom)); right: 12px; display: flex; flex-direction: column; gap: 8px; z-index: 11; }
@@ -137,7 +137,7 @@ input:focus, select:focus { outline: none; border-color: var(--o); }
   #inset { top: 134px; right: 10px; width: 132px; }
   #tools { top: 134px; bottom: auto; left: 10px; right: auto; }
   #tools button { width: 40px; height: 40px; font-size: 17px; }
-  #tempo { right: 12px; bottom: 120px; height: 130px; }
+  #tempo { left: 12px; bottom: 110px; height: 150px; }
   #hint { font-size: 14px; bottom: max(10px, env(safe-area-inset-bottom)); max-width: calc(100vw - 24px); }
   .screen.overlay-light .panel { padding: 16px; gap: 6px; }
   .scoreline { font-size: 38px; }
