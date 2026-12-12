@@ -2,7 +2,7 @@
 
 Ein Browsergame nach einer in der Schule erfundenen Sportart: Drei Schultische werden der Länge nach aneinandergereiht und Eistee-Flaschen wie beim Curling ins Ziel geschoben. **Zitrone (gelbe Kappe)** gegen **Pfirsich (orange Kappe)**, 1 gegen 1.
 
-**Spielen:** https://tischcurling.test.geisi.at
+**Spielen:** https://tischcurling.geisi.at
 
 ![Skizze des Spielfelds](docs/skizze-spielfeld.png)
 
