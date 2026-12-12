@@ -35,7 +35,8 @@ test('Online: erstellen, beitreten, zuschauen, spielen', async () => {
     assert.match(code, /^[A-Z0-9]{5}$/);
     b.send({ t: 'join', code: code.toLowerCase(), name: 'Bert' });
     b.send({ t: 'join', code, name: 'Bert' }); // doppelte Anfrage darf nicht zum Zuschauer machen
-    assert.equal((await b.wait(m => m.t === 'joined')).seat, 'B');
+    const bj = await b.wait(m => m.t === 'joined');
+    assert.equal(bj.seat, 'B');
     assert.equal((await b.wait(m => m.t === 'joined')).seat, 'B');
     c.send({ t: 'join', code, name: 'Carla' });
     const cj = await c.wait(m => m.t === 'joined');
@@ -60,6 +61,18 @@ test('Online: erstellen, beitreten, zuschauen, spielen', async () => {
     // Wiederverbinden mit Token
     a.ws.close();
     await b.wait(m => m.t === 'state' && m.state.players.A.connected === false);
-    for (const x of [a, b, c]) x.ws.close();
+    // Fenster von B geschlossen, Link neu geöffnet: fremder Gast schaut zu, B bekommt Platz zurück
+    b.ws.close();
+    await c.wait(m => m.t === 'state' && m.state.players.B.connected === false);
+    const g = client(); await g.open;
+    g.send({ t: 'join', code, name: 'Gast', tokens: [] });
+    assert.equal((await g.wait(m => m.t === 'joined')).seat, 'S');
+    const b2 = client(); await b2.open;
+    b2.send({ t: 'join', code, name: 'Bert', tokens: ['quatsch', bj.token] });
+    const b2j = await b2.wait(m => m.t === 'joined');
+    assert.equal(b2j.seat, 'B');
+    assert.equal(b2j.token, bj.token);
+    await c.wait(m => m.t === 'state' && m.state.players.B.connected === true);
+    for (const x of [a, b, c, g, b2]) x.ws.close();
   } finally { srv.kill(); }
 });

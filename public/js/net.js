@@ -4,6 +4,12 @@ import { START_POS } from '/shared/config.js';
 
 const clone = o => JSON.parse(JSON.stringify(o));
 
+/** Tokens, die dieser Browser für ein Spiel schon bekommen hat (überlebt Fenster schließen). */
+function knownTokens(code) {
+  try { return JSON.parse(localStorage.getItem('tc_tokens_' + code) || '[]').filter(t => typeof t === 'string'); }
+  catch { return []; }
+}
+
 /** Online über WebSocket, mit automatischem Wiederverbinden. */
 export class OnlineTransport {
   constructor(handler) {
@@ -36,7 +42,15 @@ export class OnlineTransport {
       if (m.t === 'joined') {
         this.code = m.code; this.token = m.token; this.joined = true;
         // pro Tab speichern: zwei Tabs im selben Browser bleiben zwei Spieler
-        try { if (m.token) sessionStorage.setItem('tc_token_' + m.code, m.token); } catch {}
+        // zusätzlich im Browser merken: Fenster zu und Link wieder auf -> gleicher Platz
+        try {
+          if (m.token) {
+            sessionStorage.setItem('tc_token_' + m.code, m.token);
+            const list = knownTokens(m.code).filter(t => t !== m.token);
+            list.unshift(m.token);
+            localStorage.setItem('tc_tokens_' + m.code, JSON.stringify(list.slice(0, 4)));
+          }
+        } catch {}
       }
       if (m.t === 'kicked') this.dead = true;
       this.handler(m);
@@ -55,6 +69,7 @@ export class OnlineTransport {
       this.code = String(m.code).toUpperCase();
       try { m.token = m.token || sessionStorage.getItem('tc_token_' + this.code) || undefined; } catch {}
       this.token = m.token;
+      m.tokens = knownTokens(this.code);
     }
     if (this.ws.readyState === 1) this.ws.send(JSON.stringify(m));
     else if (m.t !== 'ping' && m.t !== 'drag') this.queue.push(m);

@@ -109,10 +109,19 @@ wss.on('connection', ws => {
             break;
           }
           // Wiederverbinden mit Token?
-          const back = ['A', 'B'].find(s => m.token && r.seats[s]?.token === m.token);
+          // 1) Token dieses Tabs (Neuladen), 2) früheres Token dieses Browsers für einen
+          // gerade freien Platz (Fenster geschlossen und Link neu geöffnet)
+          const known = Array.isArray(m.tokens) ? m.tokens.filter(t => typeof t === 'string').slice(0, 10) : [];
+          const seatOf = t => ['A', 'B'].find(s => t && r.seats[s]?.token === t);
+          const isFree = s => !r.seats[s]?.ws || r.seats[s].ws.readyState !== 1;
+          let back = seatOf(m.token);
+          if (!back) back = known.map(seatOf).find(s => s && isFree(s));
+          // 3) Spiel voll, aber dieser Browser hatte einen Platz (alte Verbindung hängt noch)
+          if (!back && r.game.state.players.B) back = known.map(seatOf).find(Boolean);
           if (back) {
-            attach(r, back, m.token);
-            send(ws, { t: 'joined', code, seat: back, token: m.token });
+            const token = r.seats[back].token;
+            attach(r, back, token);
+            send(ws, { t: 'joined', code, seat: back, token });
             pushState(r);
             break;
           }
