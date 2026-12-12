@@ -107,15 +107,12 @@ function onMessage(m) {
       break;
     case 'error':
       toast(m.msg, 'bad');
-      if (!app.state && app.mode === 'online') { show('s-menu');
-
-// Testumgebung kennzeichnen
-if (/(^|\.)test\.|-test-|localhost/.test(location.hostname)) {
-  const b = document.createElement('div');
-  b.id = 'envbadge';
-  b.textContent = location.hostname.includes('localhost') ? 'LOKAL' : 'TEST';
-  document.body.appendChild(b);
-} }
+      if (!app.state && app.mode === 'online') {
+        show('s-menu');
+        history.replaceState(null, '', '/');
+        app.transport.dead = true; app.transport.ws?.close();
+        app.transport = null; app.mode = null;
+      }
       break;
     case 'kicked':
       toast('Das Spiel wurde in einem anderen Fenster geöffnet.', 'bad', 5000);
@@ -160,8 +157,17 @@ function setHud(visible) {
   if (!visible) { $('turnbanner').classList.add('hidden'); hint(''); tempo(null); }
 }
 
+function showConnecting(text) {
+  setHud(false);
+  $('wait-title').textContent = text;
+  $('wait-invite').classList.add('hidden');
+  show('s-wait');
+}
+
 function renderWait() {
   setHud(false);
+  $('wait-title').textContent = 'Warte auf Gegner …';
+  $('wait-invite').classList.remove('hidden');
   show('s-wait');
   const link = `${location.origin}/?spiel=${app.code}`;
   $('wait-code').textContent = app.code;
@@ -393,11 +399,11 @@ function startLocal(ai) {
   app.transport = new LocalTransport(onMessage, { names, ai });
 }
 
-$('btn-create').onclick = () => { startOnline(); app.transport.send({ t: 'create', name: myName() }); };
+$('btn-create').onclick = () => { showConnecting('Spiel wird erstellt …'); startOnline(); app.transport.send({ t: 'create', name: myName() }); };
 $('btn-join').onclick = () => {
   const code = $('in-code').value.trim().toUpperCase();
   if (code.length < 4) return toast('Bitte den Spielcode eingeben', 'bad');
-  startOnline(); app.transport.send({ t: 'join', code, name: myName() });
+  showConnecting('Trete Spiel bei …'); startOnline(); app.transport.send({ t: 'join', code, name: myName() });
 };
 $('btn-ai').onclick = () => startLocal($('sel-diff').value);
 $('btn-local').onclick = () => startLocal(null);
@@ -409,7 +415,7 @@ $('btn-rules-close').onclick = () => show(app.rulesBack);
 $('btn-menu').onclick = $('btn-over-menu').onclick = () => {
   if (S()?.phase === 'over' || confirm('Spiel verlassen und zurück ins Hauptmenü?')) location.href = '/';
 };
-$('btn-cancel').onclick = () => { location.href = '/'; };
+for (const b of document.querySelectorAll('.leave')) b.onclick = () => { location.href = '/'; };
 $('btn-copy').onclick = async () => {
   try { await navigator.clipboard.writeText($('wait-link').value); toast('Link kopiert!', 'good', 1200); }
   catch { $('wait-link').select(); }
@@ -439,10 +445,20 @@ $('btn-cam').onclick = () => {
 // Einladungslink
 const inviteCode = new URLSearchParams(location.search).get('spiel');
 if (inviteCode) {
-  $('join-invite').classList.remove('hidden');
-  $('invite-code').textContent = inviteCode.toUpperCase();
+  // Einladungslink: direkt beitreten (Name von früher oder "Gast")
   $('in-code').value = inviteCode.toUpperCase();
-  $('btn-join-invite').onclick = () => { startOnline(); app.transport.send({ t: 'join', code: inviteCode, name: myName() }); };
+  showConnecting('Trete Spiel ' + inviteCode.toUpperCase() + ' bei …');
+  startOnline();
+  app.transport.send({ t: 'join', code: inviteCode, name: nameInput.value.trim() || 'Gast' });
+} else {
+  show('s-menu');
 }
-show('s-menu');
+
+// Testumgebung kennzeichnen
+if (/(^|\.)test\.|-test-|localhost/.test(location.hostname)) {
+  const b = document.createElement('div');
+  b.id = 'envbadge';
+  b.textContent = location.hostname.includes('localhost') ? 'LOKAL' : 'TEST';
+  document.body.appendChild(b);
+}
 window.__tc = { scene, app }; // für Tests/Debugging

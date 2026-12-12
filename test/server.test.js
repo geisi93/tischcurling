@@ -34,6 +34,8 @@ test('Online: erstellen, beitreten, zuschauen, spielen', async () => {
     const { code } = await a.wait(m => m.t === 'joined');
     assert.match(code, /^[A-Z0-9]{5}$/);
     b.send({ t: 'join', code: code.toLowerCase(), name: 'Bert' });
+    b.send({ t: 'join', code, name: 'Bert' }); // doppelte Anfrage darf nicht zum Zuschauer machen
+    assert.equal((await b.wait(m => m.t === 'joined')).seat, 'B');
     assert.equal((await b.wait(m => m.t === 'joined')).seat, 'B');
     c.send({ t: 'join', code, name: 'Carla' });
     const cj = await c.wait(m => m.t === 'joined');

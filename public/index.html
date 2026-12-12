@@ -50,11 +50,6 @@
       <h1><span class="t-y">Tisch</span><span class="t-o">curling</span></h1>
       <p class="sub">Drei Schultische, zwei Flaschen Eistee, ein Sieger.</p>
       <label class="field">Dein Name <input id="in-name" maxlength="20" placeholder="Name" autocomplete="nickname"></label>
-      <div id="join-invite" class="hidden">
-        <p class="invite">Du wurdest zu Spiel <b id="invite-code"></b> eingeladen!</p>
-        <button class="big primary" id="btn-join-invite">Spiel beitreten</button>
-        <hr>
-      </div>
       <button class="big primary" id="btn-create">🌐 Online-Spiel erstellen</button>
       <div class="row">
         <input id="in-code" maxlength="5" placeholder="CODE" autocapitalize="characters">
@@ -78,12 +73,14 @@
   <!-- Warten auf Gegner -->
   <section class="screen hidden" id="s-wait">
     <div class="panel">
-      <h2>Warte auf Gegner …</h2>
-      <p>Schick diesen Link oder Code an deinen Gegner:</p>
-      <div class="code" id="wait-code"></div>
-      <div class="linkbox"><input id="wait-link" readonly><button id="btn-copy">📋 Kopieren</button></div>
-      <button class="big" id="btn-share">📤 Teilen</button>
-      <button class="link" id="btn-cancel">Abbrechen</button>
+      <h2 id="wait-title">Warte auf Gegner …</h2>
+      <div id="wait-invite">
+        <p>Schick diesen Link oder Code an deinen Gegner:</p>
+        <div class="code" id="wait-code"></div>
+        <div class="linkbox"><input id="wait-link" readonly><button id="btn-copy">📋 Kopieren</button></div>
+        <button class="big" id="btn-share">📤 Teilen</button>
+      </div>
+      <button class="link leave" id="btn-cancel">Abbrechen</button>
     </div>
   </section>
 
@@ -100,6 +97,7 @@
         <button data-pick="paper">✋<small>Papier</small></button>
         <button data-pick="scissors">✌️<small>Schere</small></button>
       </div>
+      <button class="link leave">Spiel verlassen</button>
     </div>
   </section>
 
@@ -113,6 +111,7 @@
         <button data-color="orange" class="cbtn orange"><span class="cap"></span>Pfirsich<small>Orange · letzter Wurf</small></button>
       </div>
       <p id="color-wait"></p>
+      <button class="link leave">Spiel verlassen</button>
     </div>
   </section>
 

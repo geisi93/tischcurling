@@ -13,6 +13,7 @@ export class OnlineTransport {
     this.code = null;
     this.token = null;
     this.name = null;
+    this.joined = false; // erst nach erfolgreichem Beitritt beim Wiederverbinden erneut beitreten
     this.open();
     setInterval(() => this.send({ t: 'ping' }), 25000);
   }
@@ -23,15 +24,19 @@ export class OnlineTransport {
     this.ws.onopen = () => {
       this.retry = 0;
       this.handler({ t: 'conn', ok: true });
-      if (this.code) this.ws.send(JSON.stringify({ t: 'join', code: this.code, token: this.token, name: this.name }));
+      if (this.joined && this.code) {
+        this.ws.send(JSON.stringify({ t: 'join', code: this.code, token: this.token, name: this.name }));
+        this.queue = this.queue.filter(m => m.t !== 'join' && m.t !== 'create');
+      }
       for (const m of this.queue) this.ws.send(JSON.stringify(m));
       this.queue = [];
     };
     this.ws.onmessage = e => {
       const m = JSON.parse(e.data);
       if (m.t === 'joined') {
-        this.code = m.code; this.token = m.token;
-        try { localStorage.setItem('tc_token_' + m.code, m.token); } catch {}
+        this.code = m.code; this.token = m.token; this.joined = true;
+        // pro Tab speichern: zwei Tabs im selben Browser bleiben zwei Spieler
+        try { if (m.token) sessionStorage.setItem('tc_token_' + m.code, m.token); } catch {}
       }
       if (m.t === 'kicked') this.dead = true;
       this.handler(m);
@@ -48,7 +53,7 @@ export class OnlineTransport {
     if (m.t === 'create' || m.t === 'join') this.name = m.name;
     if (m.t === 'join') {
       this.code = String(m.code).toUpperCase();
-      try { m.token = m.token || localStorage.getItem('tc_token_' + this.code) || undefined; } catch {}
+      try { m.token = m.token || sessionStorage.getItem('tc_token_' + this.code) || undefined; } catch {}
       this.token = m.token;
     }
     if (this.ws.readyState === 1) this.ws.send(JSON.stringify(m));

@@ -102,6 +102,12 @@ wss.on('connection', ws => {
           const code = String(m.code || '').toUpperCase().trim();
           const r = rooms.get(code);
           if (!r) throw new Error('Kein Spiel mit diesem Code gefunden.');
+          // Doppelte Beitrittsanfrage derselben Verbindung: einfach bestätigen
+          if (room === r && seat) {
+            send(ws, { t: 'joined', code, seat, token: seat === 'S' ? undefined : r.seats[seat]?.token, spectator: seat === 'S' });
+            send(ws, { t: 'state', state: r.game.state });
+            break;
+          }
           // Wiederverbinden mit Token?
           const back = ['A', 'B'].find(s => m.token && r.seats[s]?.token === m.token);
           if (back) {
