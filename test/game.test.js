@@ -4,7 +4,24 @@ import { Game } from '../shared/game.js';
 import { bottlePoints } from '../shared/geometry.js';
 import { simulate } from '../shared/physics.js';
 import { chooseThrow } from '../shared/ai.js';
-import { BIG_CIRCLE, SMALL_CIRCLES, LINE2_Y, BOTTLE_R } from '../shared/config.js';
+import { BIG_CIRCLE, SMALL_CIRCLES, LINE1_Y, VALID_Y, LINE2_Y, LINE2_END, TOTAL_L, BOTTLE_R } from '../shared/config.js';
+
+const Y0 = LINE1_Y - 0.1; // Abwurfpunkt vor der Linie
+
+// Tempo, mit dem eine Flasche von Y0 aus (ungestört) bei yTarget stehen bleibt
+function speedTo(yTarget) {
+  let lo = 0.5, hi = 4.2;
+  for (let i = 0; i < 40; i++) {
+    const v = (lo + hi) / 2;
+    const r = simulate([], { id: 1, color: 'yellow', x: 0, y: Y0, vx: 0, vy: v });
+    const y = r.final[0] ? r.final[0].y : Infinity;
+    if (y < yTarget) lo = v; else hi = v;
+  }
+  return (lo + hi) / 2;
+}
+const V_BIG = speedTo(BIG_CIRCLE.y);
+const V_BAND = speedTo(LINE2_Y + 0.035);
+const rel = v => ({ kind: 'release', x: 0, y: Y0, vx: 0, vy: v });
 
 function started() {
   const g = new Game();
@@ -25,26 +42,44 @@ test('Schere-Stein-Papier: 2 Siege nötig, Gewinner wählt Farbe', () => {
   assert.equal(g.state.round.turn, 'yellow');
 });
 
-test('Punkte: 10 / 5 / 1 / 0, mehr als halber Boden', () => {
+test('Punkte: 10 / 5 / 2 (Band) / 1 / 0, mehr als halber Boden', () => {
   const s = SMALL_CIRCLES[0];
   assert.equal(bottlePoints({ x: s.x, y: s.y }), 10);
   assert.equal(bottlePoints({ x: BIG_CIRCLE.x, y: BIG_CIRCLE.y }), 5);
-  assert.equal(bottlePoints({ x: 0, y: 2.62 }), 1);
+  assert.equal(bottlePoints({ x: 0, y: (LINE2_Y + LINE2_END) / 2 }), 2);
+  assert.equal(bottlePoints({ x: 0, y: LINE2_END + 0.02 }), 1);
+  assert.equal(bottlePoints({ x: 0, y: TOTAL_L - 0.03 }), 1);
   assert.equal(bottlePoints({ x: 0, y: LINE2_Y - 0.01 }), 0);
   // Mittelpunkt genau auf dem Kreisrand -> weniger als die Hälfte drin
   assert.equal(bottlePoints({ x: BIG_CIRCLE.x, y: BIG_CIRCLE.y + BIG_CIRCLE.r }), 1);
   assert.equal(bottlePoints({ x: BIG_CIRCLE.x, y: BIG_CIRCLE.y + BIG_CIRCLE.r - BOTTLE_R * 0.3 }), 5);
 });
 
+test('Landung auf dem Band ist gültig und gibt 2 Punkte', () => {
+  const g = started(); g.chooseColor('A', 'yellow');
+  const r = g.throw('A', rel(V_BAND));
+  assert.equal(r.valid, true);
+  assert.equal(bottlePoints(g.state.bottles[0]), 2);
+});
+
+test('Über die Gültigkeitslinie, vor dem Band: gültig, 0 Punkte', () => {
+  const g = started(); g.chooseColor('A', 'yellow');
+  const r = g.throw('A', rel(speedTo((VALID_Y + LINE2_Y) / 2)));
+  assert.equal(r.valid, true);
+  assert.equal(bottlePoints(g.state.bottles[0]), 0);
+  const r2 = g.throw('B', rel(speedTo(VALID_Y - 0.05)));
+  assert.equal(r2.reason, 'short');
+});
+
 test('Ungültige Züge stellen den Tisch wieder her und zählen als Zug', () => {
   const g = started(); g.chooseColor('A', 'yellow');
-  let r = g.throw('A', { kind: 'release', x: 0, y: 0.3, vx: 0, vy: 2.7 });
+  let r = g.throw('A', rel(V_BIG));
   assert.equal(r.valid, true);
   const before = JSON.stringify(g.state.bottles);
-  r = g.throw('B', { kind: 'release', x: 0, y: 0.7, vx: 0, vy: 2.7 }); // über die Linie
+  r = g.throw('B', { kind: 'release', x: 0, y: LINE1_Y + 0.05, vx: 0, vy: V_BIG }); // über die Linie
   assert.equal(r.reason, 'line');
   assert.equal(JSON.stringify(g.state.bottles), before);
-  r = g.throw('A', { kind: 'release', x: 0, y: 0.3, vx: 0, vy: 1.0 }); // zu kurz
+  r = g.throw('A', rel(1.0)); // zu kurz
   assert.equal(r.reason, 'short');
   r = g.throw('B', { kind: 'foul', reason: 'pushTip' });
   assert.equal(r.reason, 'pushTip');
@@ -54,24 +89,23 @@ test('Ungültige Züge stellen den Tisch wieder her und zählen als Zug', () => 
 
 test('Abtausch: eigene Flasche fällt beim Rausstoßen mit um -> gültig, beide raus', () => {
   const g = started(); g.chooseColor('A', 'orange'); // B = gelb beginnt
-  g.throw('B', { kind: 'release', x: 0, y: 0.5, vx: 0, vy: 2.45 });
+  g.throw('B', rel(V_BIG));
   const target = g.state.bottles[0];
   assert.ok(target, 'Gelb steht');
-  const r = g.throw('A', { kind: 'release', x: target.x, y: 0.5, vx: 0, vy: 4.2 });
+  const r = g.throw('A', { kind: 'release', x: target.x, y: Y0, vx: 0, vy: 4.2 });
   assert.equal(r.valid, true);
   assert.equal(r.traded, true);
   assert.deepEqual(g.state.bottles, []);
 });
 
 test('Eigene Flasche fällt nach Kollision, andere bleibt stehen -> gültig, kein Zurücksetzen', () => {
-  // Streifschuss suchen: andere Flasche bleibt stehen, eigene fliegt vom Tisch
   let found = 0;
   for (let dx = 0.02; dx <= 0.064; dx += 0.004) {
-    for (let v = 2.6; v <= 4.2; v += 0.2) {
+    for (let v = V_BIG; v <= 4.2; v += 0.15) {
       const g = started(); g.chooseColor('A', 'orange');
-      g.throw('B', { kind: 'release', x: 0, y: 0.5, vx: 0, vy: 2.45 });
+      g.throw('B', rel(V_BIG));
       const target = { ...g.state.bottles[0] };
-      const r = g.throw('A', { kind: 'release', x: target.x - dx, y: 0.5, vx: 0, vy: v });
+      const r = g.throw('A', { kind: 'release', x: target.x - dx, y: Y0, vx: 0, vy: v });
       const own = r.sim.final.find(b => b.id === r.id);
       const other = r.sim.final.find(b => b.id === target.id);
       if (!own && other && r.sim.thrownHit) {
@@ -86,7 +120,7 @@ test('Eigene Flasche fällt nach Kollision, andere bleibt stehen -> gültig, kei
 
 test('Eigene Flasche fällt ohne Treffer vom Tisch -> ungültig', () => {
   const g = started(); g.chooseColor('A', 'yellow');
-  const r = g.throw('A', { kind: 'release', x: 0, y: 0.5, vx: 0, vy: 4.0 });
+  const r = g.throw('A', rel(4.2));
   assert.equal(r.reason, 'thrownDown');
 });
 
@@ -96,9 +130,12 @@ test('Falsche Reihenfolge wird abgelehnt', () => {
 });
 
 test('Harter Treffer wirft gegnerische Flasche um, stoßende bleibt stehen', () => {
-  const r = simulate([{ id: 1, color: 'orange', x: 0, y: 2.39 }], { id: 2, color: 'yellow', x: 0, y: 0.3, vx: 0, vy: 3.2 });
-  assert.deepEqual(r.final.map(b => b.id), [2]);
-  assert.equal(r.events[0].type, 'tip');
+  let ok = false;
+  for (let v = V_BIG; v <= 4.2 && !ok; v += 0.05) {
+    const r = simulate([{ id: 1, color: 'orange', x: 0, y: BIG_CIRCLE.y }], { id: 2, color: 'yellow', x: 0, y: Y0, vx: 0, vy: v });
+    ok = r.final.length === 1 && r.final[0].id === 2 && r.events[0]?.type === 'tip';
+  }
+  assert.ok(ok);
 });
 
 test('Unentschieden führt zum Stechen, Orange beginnt, dann abwechselnd', () => {
@@ -111,7 +148,7 @@ test('Unentschieden führt zum Stechen, Orange beginnt, dann abwechselnd', () =>
   g.throw('B', { kind: 'foul' }); g.throw('A', { kind: 'foul' });
   assert.equal(g.state.round.number, 2);
   assert.equal(g.state.round.turn, 'yellow');
-  g.throw('A', { kind: 'release', x: 0, y: 0.3, vx: 0, vy: 2.7 });
+  g.throw('A', rel(V_BIG));
   const r = g.throw('B', { kind: 'foul' });
   assert.equal(r.roundEnd.winner, 'yellow');
   assert.equal(g.state.phase, 'over');

@@ -1,4 +1,4 @@
-import { TABLES, BOTTLE_R, LINE2_Y, BIG_CIRCLE, SMALL_CIRCLES } from './config.js';
+import { TABLES, BOTTLE_R, VALID_Y, LINE2_Y, LINE2_END, BIG_CIRCLE, SMALL_CIRCLES } from './config.js';
 
 // Steht der Schwerpunkt (Mittelpunkt) der Flasche noch auf einem der Tische?
 export function onTable(x, y) {
@@ -29,16 +29,19 @@ export function mostlyInCircle(x, y, c) {
   return circleOverlapArea(BOTTLE_R, c.r, d) > BOTTOM_AREA / 2;
 }
 
-// Mehr als die Hälfte des Bodens hinter der zweiten Linie <=> Mittelpunkt dahinter.
+// Gültiger Wurf: mehr als die Hälfte des Bodens hinter der Gültigkeitslinie <=> Mittelpunkt dahinter.
 export function behindLine2(y) {
-  return y > LINE2_Y;
+  return y > VALID_Y;
 }
 
 // Punkte einer stehenden Flasche: 10, 5, 1 oder 0.
 export function bottlePoints(b) {
   if (SMALL_CIRCLES.some(c => mostlyInCircle(b.x, b.y, c))) return 10;
   if (mostlyInCircle(b.x, b.y, BIG_CIRCLE)) return 5;
-  if (behindLine2(b.y)) return 1;
+  // Das Band (7,5 cm) ist breiter als der Flaschenboden (6,5 cm): mehr als die Hälfte
+  // liegt genau dann drauf bzw. dahinter, wenn der Mittelpunkt drauf bzw. dahinter liegt.
+  if (b.y > LINE2_END) return 1;
+  if (b.y > LINE2_Y) return 2;
   return 0;
 }
 

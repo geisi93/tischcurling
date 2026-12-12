@@ -1,11 +1,11 @@
 import { simulate } from './physics.js';
 import { scoreBottles, behindLine2 } from './geometry.js';
-import { BIG_CIRCLE, SMALL_CIRCLES, LINE2_Y, PHYS, TABLES } from './config.js';
+import { BIG_CIRCLE, SMALL_CIRCLES, LINE2_Y, BAND_W, PHYS } from './config.js';
 
 export const DIFFICULTY = {
-  easy:   { label: 'Leicht', speedSigma: 0.042, angleSigma: 0.03, think: 1 },
-  medium: { label: 'Mittel', speedSigma: 0.028, angleSigma: 0.016, think: 2 },
-  hard:   { label: 'Schwer', speedSigma: 0.011, angleSigma: 0.006, think: 3 },
+  easy:   { label: 'Leicht', speedSigma: 0.03, angleSigma: 0.026, think: 1 },
+  medium: { label: 'Mittel', speedSigma: 0.019, angleSigma: 0.013, think: 2 },
+  hard:   { label: 'Schwer', speedSigma: 0.009, angleSigma: 0.005, think: 3 },
 };
 
 // Gauß-verteilte Zufallszahl
@@ -28,7 +28,7 @@ function evaluate(bottles, color, thrownId, sim) {
   const list = valid ? sim.final : bottles;
   const { score } = scoreBottles(list);
   const opp = color === 'yellow' ? 'orange' : 'yellow';
-  return score[color] - score[opp] - (valid ? 0 : 0.5);
+  return score[color] - score[opp] - (valid ? 0 : 2.5);
 }
 
 /**
@@ -42,7 +42,8 @@ export function chooseThrow(bottles, color, level = 'medium', rand = Math.random
   const targets = [];
   for (const c of SMALL_CIRCLES) targets.push({ x: c.x, y: c.y, vEnd: 0 });
   targets.push({ x: BIG_CIRCLE.x, y: BIG_CIRCLE.y, vEnd: 0 });
-  targets.push({ x: 0, y: (LINE2_Y + TABLES[2].y1) / 2 + 0.05, vEnd: 0 });
+  targets.push({ x: 0, y: LINE2_Y + BAND_W / 2, vEnd: 0 });
+  targets.push({ x: 0.15, y: BIG_CIRCLE.y, vEnd: 0 }, { x: -0.15, y: BIG_CIRCLE.y, vEnd: 0 });
   // Gegnerische Flaschen rausschießen oder eigene verbessern
   for (const b of bottles) {
     targets.push({ x: b.x, y: b.y, vEnd: b.color === color ? 0.5 : 1.7, hit: true });
@@ -67,8 +68,8 @@ export function chooseThrow(bottles, color, level = 'medium', rand = Math.random
   cands.sort((a, b) => b.value - a.value);
 
   // Die besten Kandidaten auf Robustheit gegen eigene Ungenauigkeit prüfen
-  const top = cands.slice(0, 4 + 4 * D.think);
-  const samples = 3 + D.think * 2;
+  const top = cands.slice(0, 14 + 2 * D.think);
+  const samples = 6 + D.think * 2;
   let best = top[0], bestVal = -Infinity;
   for (const c of top) {
     let sum = 0;

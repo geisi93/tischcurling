@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { TABLES, TABLE_W, TOTAL_L, LINE1_Y, LINE2_Y, BIG_CIRCLE, SMALL_CIRCLES, BOTTLE_R, START_POS } from '/shared/config.js';
+import { TABLES, TABLE_W, TOTAL_L, LINE1_Y, VALID_Y, LINE2_Y, BAND_W, BIG_CIRCLE, SMALL_CIRCLES, BOTTLE_R, START_POS } from '/shared/config.js';
 import { createBottle, setBottleOpacity } from './bottle.js';
 
 export const H = 0.76; // Tischhöhe
@@ -57,7 +57,7 @@ export class TableScene {
     this.buildLights();
 
     // Draufsicht auf den Zielbereich (Bild-im-Bild)
-    const ix0 = -0.37, ix1 = 0.37, iy0 = LINE2_Y - 0.04, iy1 = TOTAL_L + 0.02;
+    const ix0 = -0.37, ix1 = 0.37, iy0 = VALID_Y - 0.04, iy1 = TOTAL_L + 0.02;
     this.insetAspect = (ix1 - ix0) / (iy1 - iy0);
     this.insetCam = new THREE.OrthographicCamera(ix0, ix1, (iy1 - iy0) / 2, -(iy1 - iy0) / 2, 0.1, 5);
     this.insetCam.position.set(0, H + 2, -(iy0 + iy1) / 2);
@@ -87,11 +87,11 @@ export class TableScene {
     this.scene.add(new THREE.HemisphereLight(0xffffff, 0xb9a88a, 1.1));
     const sun = new THREE.DirectionalLight(0xfff4e0, 2.2);
     sun.position.set(2.2, 4.5, 1.0);
-    sun.target.position.set(0, H, -1.35);
+    sun.target.position.set(0, H, -TOTAL_L / 2);
     sun.castShadow = true;
     sun.shadow.mapSize.set(2048, 2048);
     const s = sun.shadow.camera;
-    s.left = -2; s.right = 2; s.top = 2; s.bottom = -2; s.near = 1; s.far = 9;
+    s.left = -2.3; s.right = 2.3; s.top = 2.3; s.bottom = -2.3; s.near = 1; s.far = 9;
     sun.shadow.bias = -0.0004;
     sun.shadow.normalBias = 0.01;
     this.scene.add(sun, sun.target);
@@ -127,7 +127,7 @@ export class TableScene {
         g.font = '64px "Comic Sans MS", "Segoe Print", cursive';
         g.fillText('Tischcurling', 60, 110);
         g.font = '36px "Comic Sans MS", "Segoe Print", cursive';
-        g.fillText('Gelb vs. Orange · 3 Züge · ⊙ 5  ○ 10', 60, 190);
+        g.fillText('Gelb vs. Orange · 3 Züge · ▬ 2  ⊙ 5  ○ 10', 60, 190);
         g.fillText('Hausübung: keine 😎', 60, 260);
       }),
       roughness: 0.9,
@@ -197,14 +197,15 @@ export class TableScene {
 
   buildMarkings() {
     const red = new THREE.MeshStandardMaterial({ color: 0xd8141c, roughness: 0.6 });
-    const tape = (y, t) => {
-      const m = new THREE.Mesh(new THREE.BoxGeometry(t.x1 - t.x0, 0.0012, 0.018), red);
-      m.position.set((t.x0 + t.x1) / 2, H + 0.0006, -y);
+    const tape = (y, t, w = 0.018) => {
+      const m = new THREE.Mesh(new THREE.BoxGeometry(t.x1 - t.x0, 0.0012, w), red);
+      m.position.set((t.x0 + t.x1) / 2, H + 0.0006, -(y + w / 2));
       m.receiveShadow = true;
       this.scene.add(m);
     };
     tape(LINE1_Y, TABLES[0]);
-    tape(LINE2_Y, TABLES[2]);
+    tape(VALID_Y, TABLES[2]);
+    tape(LINE2_Y, TABLES[2], BAND_W);
     const marker = new THREE.MeshStandardMaterial({ color: 0xcc1a20, roughness: 0.8, polygonOffset: true, polygonOffsetFactor: -2 });
     for (const c of [BIG_CIRCLE, ...SMALL_CIRCLES]) {
       const ring = new THREE.Mesh(new THREE.RingGeometry(c.r - 0.004, c.r + 0.004, 64), marker);
@@ -234,12 +235,12 @@ export class TableScene {
     switch (this.camMode) {
       case 'aim':
         this.camGoalPos.set(0, H + (portrait ? 1.05 : 0.82), portrait ? 0.95 : 0.52);
-        this.camGoalLook.set(0, H, portrait ? -1.25 : -1.45);
+        this.camGoalLook.set(0, H, -TOTAL_L * (portrait ? 0.46 : 0.54));
         break;
       case 'follow': {
         const f = this.camFollow?.position;
         const z = f ? f.z : -1;
-        const zc = Math.max(-2.05, Math.min(-0.2, z));
+        const zc = Math.max(-(TOTAL_L - 0.65), Math.min(-0.2, z));
         this.camGoalPos.set(0, H + 0.62, zc + (portrait ? 1.0 : 0.8));
         this.camGoalLook.set(0, H, zc - 0.6);
         break;
