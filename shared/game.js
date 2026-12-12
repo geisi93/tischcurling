@@ -116,8 +116,8 @@ export class Game {
       const mine = sim.final.find(b => b.id === id);
       const alive = new Set(sim.final.map(b => b.id));
       const knockedOut = before.filter(b => !alive.has(b.id)).map(b => b.id);
-      // Eigene Flasche umgefallen, aber dabei eine andere rausgestoßen: gültig, beide sind raus.
-      const traded = !mine && knockedOut.length > 0;
+      // Eigene Flasche durch eine Kollision umgefallen/vom Tisch: gültig, der Tisch bleibt wie er ist.
+      const traded = !mine && sim.thrownHit;
       if (!mine && !traded) result.reason = 'thrownDown';
       else if (mine && !behindLine2(mine.y)) result.reason = 'short';
       else {

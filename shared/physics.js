@@ -23,6 +23,7 @@ export function simulate(standing, thrown) {
   const dt = PHYS.dt;
   let t = 0;
   let step = 0;
+  let thrownHit = false; // hat die geschossene Flasche eine andere berührt?
 
   const record = () => {
     frames.push([r4(t), bodies.filter(b => b.alive).map(b => [b.id, r4(b.x), r4(b.y)])]);
@@ -70,6 +71,7 @@ export function simulate(standing, thrown) {
           b.x += nx * overlap / 2; b.y += ny * overlap / 2;
           const vn = (a.vx - b.vx) * nx + (a.vy - b.vy) * ny;
           if (vn <= 0) continue;
+          if (a.id === thrown.id || b.id === thrown.id) thrownHit = true;
           const sa = Math.hypot(a.vx, a.vy), sb = Math.hypot(b.vx, b.vy);
           const imp = (1 + PHYS.restitution) * vn / 2;
           a.vx -= imp * nx; a.vy -= imp * ny;
@@ -93,5 +95,5 @@ export function simulate(standing, thrown) {
   if (frames[frames.length - 1][0] !== r4(t)) record();
 
   const final = bodies.filter(b => b.alive).map(b => ({ id: b.id, color: b.color, x: r4(b.x), y: r4(b.y) }));
-  return { frames, events, final, duration: r4(t) };
+  return { frames, events, final, duration: r4(t), thrownHit };
 }

@@ -439,7 +439,7 @@ export class TableScene {
 
   tick() {
     const now = performance.now();
-    const dt = Math.min(0.05, (now - this.last) / 1000);
+    const dt = Math.min(0.1, (now - this.last) / 1000);
     this.last = now;
     this.anims = this.anims.filter(a => a.step(dt));
     this.updateCamGoal();

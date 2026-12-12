@@ -1,6 +1,6 @@
 import { TableScene } from './scene.js';
 import { PushController } from './input.js';
-import { OnlineTransport, LocalTransport } from './net.js';
+import { OnlineTransport, LocalTransport, PracticeTransport } from './net.js';
 import { START_POS, PHYS } from '/shared/config.js';
 import { bottlePoints, scoreBottles } from '/shared/geometry.js';
 import { DIFFICULTY } from '/shared/ai.js';
@@ -26,6 +26,7 @@ const nameOfColor = c => nameOfSeat(seatOfColor(c));
 function canControl(color) {
   if (app.mode === 'online') return S().colors[app.seat] === color;
   if (app.mode === 'ai') return seatOfColor(color) === 'A';
+  if (app.mode === 'practice') return true;
   return true;
 }
 function controlSeat(color) {
@@ -216,7 +217,8 @@ function renderPlaying() {
   show(null);
   setHud(true);
   updateHud();
-  const key = turnKeyOf(s);
+  $('tools').classList.toggle('practice', app.mode === 'practice');
+  const key = app.mode === 'practice' ? turnKeyOf(s) + s.round.turn + s.bottles.length : turnKeyOf(s);
   if (key === app.turnKey) return; // nur Status-Update (z. B. Verbindung)
   app.turnKey = key;
   scene.syncBottles(s.bottles);
@@ -228,7 +230,7 @@ function renderPlaying() {
   const mine = canControl(color);
   const tb = $('turnbanner');
   tb.className = color;
-  tb.textContent = app.seat === 'S' ? `👀 ${nameOfColor(color)} ist dran` : mine && app.mode !== 'local' ? 'Du bist dran!' : `${nameOfColor(color)} ist dran`;
+  tb.textContent = app.mode === 'practice' ? `🎯 Training – ${color === 'yellow' ? 'Zitrone' : 'Pfirsich'}` : app.seat === 'S' ? `👀 ${nameOfColor(color)} ist dran` : mine && app.mode !== 'local' ? 'Du bist dran!' : `${nameOfColor(color)} ist dran`;
   if (mine) {
     push.enable(color);
     hint('Flasche greifen, quer positionieren, anschieben – und vor der roten Linie loslassen!');
@@ -249,10 +251,13 @@ function updateHud() {
     card.querySelector('.pname').innerHTML = `${escapeHtml(p?.name || '?')}${app.mode === 'online' && p && !p.connected ? ' <span class="off">(offline)</span>' : ''}`;
     card.querySelector('.pscore').textContent = sc[c];
     const used = s.round.thrown[c];
+    if (app.mode === 'practice') { card.querySelector('.throws').innerHTML = ''; card.classList.toggle('active', s.round.turn === c); continue; }
     card.querySelector('.throws').innerHTML = Array.from({ length: s.round.perPlayer }, (_, i) => `<i class="${i < used ? 'used' : ''}"></i>`).join('');
     card.classList.toggle('active', s.phase === 'playing' && s.round.turn === c);
   }
-  $('roundlabel').textContent = s.round.kind === 'main' ? 'Hauptrunde' : `Stechen ${s.round.number}`;
+  $('roundlabel').textContent = app.mode === 'practice'
+    ? `Schusstraining · ${s.round.thrown.yellow + s.round.thrown.orange} Würfe`
+    : s.round.kind === 'main' ? 'Hauptrunde' : `Stechen ${s.round.number}`;
 }
 
 function escapeHtml(t) {
@@ -284,7 +289,8 @@ async function playThrowResult(r) {
     const mine = r.state.bottles.find(b => b.id === r.id);
     const pts = mine ? bottlePoints(mine) : 0;
     let text = pts ? `${COLOR_NAME[r.color]}: Flasche steht – ${pts} ${pts === 1 ? 'Punkt' : 'Punkte'}` : 'Flasche steht';
-    if (r.traded) text = `💥 Abtausch! ${r.knockedOut.length > 1 ? r.knockedOut.length + ' Flaschen' : 'Gegnerflasche'} und eigene Flasche sind raus`;
+    if (r.traded && r.knockedOut.length) text = `💥 Abtausch! ${r.knockedOut.length > 1 ? r.knockedOut.length + ' Flaschen' : '1 Flasche'} und die eigene sind raus`;
+    else if (r.traded) text = 'Eigene Flasche ist raus – der Tisch bleibt, wie er ist';
     else if (r.knockedOut.length) text = `💥 ${r.knockedOut.length} Flasche${r.knockedOut.length > 1 ? 'n' : ''} rausgeschossen! ` + (pts ? `(+${pts})` : '');
     toast(text, 'good');
     app.display = r.state.round?.kind && !r.roundEnd ? r.state.bottles : (r.roundEnd ? r.roundEnd.bottles : r.state.bottles);
@@ -387,6 +393,9 @@ $('btn-join').onclick = () => {
 };
 $('btn-ai').onclick = () => startLocal($('sel-diff').value);
 $('btn-local').onclick = () => startLocal(null);
+$('btn-practice').onclick = () => { app.mode = 'practice'; app.transport = new PracticeTransport(onMessage); };
+$('btn-swap').onclick = () => { if (!app.busy && !push.dragging) app.transport.send({ t: 'practiceColor' }); };
+$('btn-clear').onclick = () => { if (!app.busy && !push.dragging) { app.transport.send({ t: 'practiceClear' }); toast('Tisch abgeräumt', '', 1000); } };
 $('btn-rules').onclick = $('btn-rules2').onclick = () => { app.rulesBack = document.querySelector('.screen:not(.hidden)')?.id || null; show('s-rules'); };
 $('btn-rules-close').onclick = () => show(app.rulesBack);
 $('btn-menu').onclick = $('btn-over-menu').onclick = () => {

@@ -63,6 +63,27 @@ test('Abtausch: eigene Flasche fällt beim Rausstoßen mit um -> gültig, beide 
   assert.deepEqual(g.state.bottles, []);
 });
 
+test('Eigene Flasche fällt nach Kollision, andere bleibt stehen -> gültig, kein Zurücksetzen', () => {
+  // Streifschuss suchen: andere Flasche bleibt stehen, eigene fliegt vom Tisch
+  let found = 0;
+  for (let dx = 0.02; dx <= 0.064; dx += 0.004) {
+    for (let v = 2.6; v <= 4.2; v += 0.2) {
+      const g = started(); g.chooseColor('A', 'orange');
+      g.throw('B', { kind: 'release', x: 0, y: 0.5, vx: 0, vy: 2.45 });
+      const target = { ...g.state.bottles[0] };
+      const r = g.throw('A', { kind: 'release', x: target.x - dx, y: 0.5, vx: 0, vy: v });
+      const own = r.sim.final.find(b => b.id === r.id);
+      const other = r.sim.final.find(b => b.id === target.id);
+      if (!own && other && r.sim.thrownHit) {
+        found++;
+        assert.equal(r.valid, true);
+        assert.deepEqual(g.state.bottles.map(b => b.id), [target.id]);
+      }
+    }
+  }
+  assert.ok(found > 0, 'Szenario nicht gefunden');
+});
+
 test('Eigene Flasche fällt ohne Treffer vom Tisch -> ungültig', () => {
   const g = started(); g.chooseColor('A', 'yellow');
   const r = g.throw('A', { kind: 'release', x: 0, y: 0.5, vx: 0, vy: 4.0 });

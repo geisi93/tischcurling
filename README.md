@@ -12,7 +12,7 @@ Ein Browsergame nach einer in der Schule erfundenen Sportart: Drei Schultische w
 - Jeder hat 3 Züge, abwechselnd.
 - Die Flasche wird frei positioniert und angeschoben. Loslassen muss man **vor der ersten roten Linie**, sonst ist der Zug ungültig. Wer zu ruckartig schiebt, wirft die Flasche um.
 - Die Flasche muss **hinter der zweiten roten Linie** stehen bleiben.
-- Rausstoßen ist erlaubt. Umgestoßene oder heruntergefallene Flaschen sind raus. Fällt die eigene Flasche beim Rausstoßen mit um, ist der Zug trotzdem gültig und beide sind raus.
+- Rausstoßen ist erlaubt. Umgestoßene oder heruntergefallene Flaschen sind raus. Fällt die eigene Flasche nach einer Kollision um oder vom Tisch, ist der Zug trotzdem gültig: Sie ist raus, der Tisch bleibt, wie er ist.
 - Bei einem ungültigen Zug wird der Tisch auf den Stand davor zurückgesetzt.
 - Wertung: hinter der Linie 1 Punkt, großer Kreis 5, kleiner Kreis 10. Mehr als die Hälfte des Flaschenbodens muss im Bereich liegen.
 - Bei Gleichstand gibt es ein Stechen mit 1 gegen 1 Zug: zuerst beginnt Orange, danach abwechselnd.

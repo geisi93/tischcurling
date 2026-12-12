@@ -142,3 +142,5 @@ input:focus, select:focus { outline: none; border-color: var(--o); }
   .screen.overlay-light .panel { padding: 16px; gap: 6px; }
   .scoreline { font-size: 38px; }
 }
+#tools .practice-only { display: none; }
+#tools.practice .practice-only { display: block; }

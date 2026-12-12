@@ -147,3 +147,42 @@ export class LocalTransport {
 }
 
 export { other };
+
+/** Schusstraining: beliebig viele Würfe, Farbe frei wählbar, Tisch abräumen. */
+export class PracticeTransport {
+  constructor(handler) {
+    this.handler = handler;
+    this.color = 'yellow';
+    this.game = new Game();
+    this.game.setPlayer('A', 'Zitrone');
+    this.game.setPlayer('B', 'Pfirsich');
+    const s = this.game.state;
+    s.colors = { A: 'yellow', B: 'orange' };
+    this.game.startRound('main', 'yellow');
+    s.round.perPlayer = 1e9;
+    setTimeout(() => { this.emit({ t: 'joined', seat: 'A', local: true }); this.pushState(); });
+  }
+
+  emit(m) { this.handler(clone(m)); }
+  pushState() { this.emit({ t: 'state', state: this.game.state }); }
+
+  send(m) {
+    const s = this.game.state;
+    try {
+      if (m.t === 'throw') {
+        const r = this.game.throw(this.game.seatOfColor(this.color), m.input);
+        s.round.turn = this.color;
+        this.emit({ t: 'throwResult', result: r });
+      } else if (m.t === 'practiceColor') {
+        this.color = this.color === 'yellow' ? 'orange' : 'yellow';
+        s.round.turn = this.color;
+        this.pushState();
+      } else if (m.t === 'practiceClear') {
+        s.bottles = [];
+        this.pushState();
+      }
+    } catch (e) {
+      this.emit({ t: 'error', msg: e.message });
+    }
+  }
+}

@@ -37,6 +37,8 @@
   <div id="inset" class="hidden"><span>Ziel</span></div>
   <div id="conn" class="hidden">Verbindung unterbrochen – verbinde neu …</div>
   <div id="tools" class="hidden">
+    <button id="btn-swap" class="practice-only" title="Flaschenfarbe wechseln">🔄</button>
+    <button id="btn-clear" class="practice-only" title="Tisch abräumen">🧹</button>
     <button id="btn-cam" title="Kamera wechseln">🎥</button>
     <button id="btn-rules2" title="Regeln">❓</button>
     <button id="btn-menu" title="Hauptmenü">🏠</button>
@@ -66,6 +68,7 @@
           <option value="hard">Schwer</option>
         </select>
       </div>
+      <button class="big" id="btn-practice">🎯 Schusstraining</button>
       <button class="big" id="btn-local">👥 Zu zweit an einem Gerät</button>
       <button class="link" id="btn-rules">📜 Spielregeln</button>
       <p class="legal"><a href="/impressum.html">Impressum</a> · <a href="/datenschutz.html">Datenschutz</a> · <a href="https://github.com/geisi93/tischcurling" target="_blank" rel="noopener">GitHub</a></p>
@@ -146,7 +149,7 @@
         <li>Flasche greifen, <b>quer frei positionieren</b>, anschieben und <b>vor der ersten roten Linie loslassen</b> – sonst ungültig.</li>
         <li>Zu ruckartig angeschoben? Die Flasche kippt um und der Zug ist weg.</li>
         <li>Die Flasche muss <b>hinter der zweiten roten Linie</b> stehen bleiben, sonst ist der Wurf ungültig.</li>
-        <li>Rausstoßen ist erlaubt. Umgestoßene oder vom Tisch gefallene Flaschen sind raus. Fällt die eigene Flasche dabei mit um, ist das ein gültiger Abtausch – beide sind raus.</li>
+        <li>Rausstoßen ist erlaubt. Umgestoßene oder vom Tisch gefallene Flaschen sind raus. Fällt die eigene Flasche nach einer Kollision um oder vom Tisch, zählt der Zug trotzdem: Sie ist raus, der Tisch bleibt, wie er ist.</li>
         <li>Bei einem ungültigen Zug wird der Tisch auf den Stand davor zurückgesetzt.</li>
         <li>Wertung am Ende: hinter der Linie <b>1</b>, im großen Kreis <b>5</b>, in einem kleinen Kreis <b>10</b> Punkte. Mehr als die Hälfte des Flaschenbodens muss drin sein. Jede Flasche zählt nur einmal.</li>
         <li>Unentschieden? <b>Stechen</b>: Tisch abräumen, 1 Zug gegen 1 Zug. Im ersten Stechen beginnt Orange, danach abwechselnd.</li>
