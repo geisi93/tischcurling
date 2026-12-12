@@ -41,7 +41,7 @@ test('Ungültige Züge stellen den Tisch wieder her und zählen als Zug', () => 
   let r = g.throw('A', { kind: 'release', x: 0, y: 0.3, vx: 0, vy: 2.7 });
   assert.equal(r.valid, true);
   const before = JSON.stringify(g.state.bottles);
-  r = g.throw('B', { kind: 'release', x: 0, y: 0.5, vx: 0, vy: 2.7 }); // über die Linie
+  r = g.throw('B', { kind: 'release', x: 0, y: 0.7, vx: 0, vy: 2.7 }); // über die Linie
   assert.equal(r.reason, 'line');
   assert.equal(JSON.stringify(g.state.bottles), before);
   r = g.throw('A', { kind: 'release', x: 0, y: 0.3, vx: 0, vy: 1.0 }); // zu kurz

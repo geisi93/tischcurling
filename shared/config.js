@@ -9,7 +9,7 @@ export const TABLES = [0, 1, 2].map(i => ({ x0: -TABLE_W / 2, x1: TABLE_W / 2, y
 export const TOTAL_L = 3 * TABLE_L;
 
 // Erste rote Linie (Abwurflinie) und zweite rote Linie (Ziellinie).
-export const LINE1_Y = 0.33;
+export const LINE1_Y = 0.60;
 export const LINE2_Y = 2.16;
 
 // Kreise im Zielbereich.
