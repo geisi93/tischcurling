@@ -65,6 +65,7 @@ export class TableScene {
     this.insetCam.lookAt(0, H, -(iy0 + iy1) / 2);
     this.insetVisible = false;
     this.insetFrame = document.getElementById('inset');
+    if (this.insetFrame) this.insetFrame.style.aspectRatio = String(this.insetAspect);
 
     this.onFrame = null;
     this.last = performance.now();

@@ -124,7 +124,7 @@ input:focus, select:focus { outline: none; border-color: var(--o); }
 .legal { margin: 0; font-size: 13px; color: #8a94a2; }
 .legal a { color: #8a94a2; }
 
-#inset { position: fixed; top: 84px; right: 12px; width: 210px; aspect-ratio: 0.74 / 0.57; border-radius: 12px; border: 3px solid rgba(255,255,255,.95); box-shadow: 0 4px 14px rgba(0,0,0,.25); z-index: 6; pointer-events: none; }
+#inset { position: fixed; top: 84px; right: 12px; width: 210px; border-radius: 12px; border: 3px solid rgba(255,255,255,.95); box-shadow: 0 4px 14px rgba(0,0,0,.25); z-index: 6; pointer-events: none; }
 #inset span { position: absolute; top: 3px; left: 6px; font-size: 11px; font-weight: bold; color: #5a6472; background: rgba(255,255,255,.8); padding: 0 5px; border-radius: 6px; }
 
 /* Hochformat */

@@ -10,7 +10,7 @@ export const TOTAL_L = 3 * TABLE_L;
 
 // Erste rote Linie (Abwurflinie) und zweite rote Linie (Ziellinie).
 export const LINE1_Y = 0.60;
-export const LINE2_Y = 2.16;
+export const LINE2_Y = 2.00;
 
 // Kreise im Zielbereich.
 export const BIG_CIRCLE = { x: 0, y: 2.39, r: 0.12, points: 5 };
