@@ -48,9 +48,14 @@ export function createLeaderboard({ root }) {
     return { scores: fileStore(file), games: fileStore(file.replace(/\.json$/, '') + '-games.json') };
   })();
 
-  const cache = {};
+  // Cache, der bei jedem neuen Spiel verworfen wird. Ein Lesevorgang, der vor dem Speichern
+  // gestartet wurde, darf danach nicht als aktueller Stand im Cache bleiben.
+  let cache = {};
   const cached = (key, load) => {
-    if (!cache[key]) cache[key] = load().catch(e => { cache[key] = null; throw e; });
+    if (!cache[key]) {
+      const c = cache;
+      c[key] = load().catch(e => { if (c === cache) delete c[key]; throw e; });
+    }
     return cache[key];
   };
 
@@ -61,9 +66,11 @@ export function createLeaderboard({ root }) {
       const s = await stores;
       const game = gameRecord(state, at);
       if (!game) return;
-      await s.games.add(game);
-      for (const e of scoreEntries(game)) await s.scores.add(e);
-      cache.top = cache.recent = null;
+      cache = {};
+      try {
+        await s.games.add(game);
+        for (const e of scoreEntries(game)) await s.scores.add(e);
+      } finally { cache = {}; }
     },
   };
 }
