@@ -123,7 +123,9 @@ export class PushController {
       return;
     }
     this.enabled = false;
-    this.cb.onRelease({ x: this.pos.x, y: this.pos.y, vx: v.vx, vy: v.vy });
+    const eff = Math.max(0.05, PUSH.assistCenter + (speed - PUSH.assistCenter) * PUSH.assistFactor);
+    const k = eff / speed;
+    this.cb.onRelease({ x: this.pos.x, y: this.pos.y, vx: v.vx * k, vy: v.vy * k });
   }
 
   foul(reason) {

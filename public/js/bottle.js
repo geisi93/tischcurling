@@ -37,7 +37,7 @@ const PROFILE = (() => {
   return p;
 })();
 const LABEL_Y0 = 0.064, LABEL_Y1 = 0.112;
-const FILL_H = 0.168;
+const FILL_H = 0.118; // knapp über dem Etikett
 const CAP_R = 0.0205, CAP_H = 0.021, CAP_Y = 0.196;
 
 function radiusAt(h) {

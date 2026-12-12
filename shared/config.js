@@ -34,14 +34,17 @@ export const PHYS = {
   stopSpeed: 0.012,       // darunter steht die Flasche
   maxTime: 12,
   restitution: 0.72,      // Flasche-gegen-Flasche
-  tipStruck: 1.35,        // relative Stoßgeschwindigkeit, ab der eine getroffene Flasche umfällt
-  tipStriker: 2.1,        // ... ab der die stoßende Flasche selbst umfällt
+  tipStruck: 1.5,         // relative Stoßgeschwindigkeit, ab der eine getroffene Flasche umfällt
+  tipStriker: 2.3,        // ... ab der die stoßende Flasche selbst umfällt
   maxReleaseSpeed: 4.2,   // schneller kann man nicht schieben (wird gekappt)
 };
 
 // Anschieben: ab dieser (geglätteten) Beschleunigung der Hand kippt die Flasche um.
 export const PUSH = {
-  tipAccel: 65,           // m/s² (geglättet über ~70 ms)
+  tipAccel: 72,           // m/s² (geglättet über ~70 ms)
+  // Wurfhilfe: Tempo wird um den Idealwert herum gedämpft (1 = keine Hilfe)
+  assistCenter: 2.6,
+  assistFactor: 0.8,
   minThrowSpeed: 0.08,    // darunter gilt Loslassen nur als Hinstellen
 };
 

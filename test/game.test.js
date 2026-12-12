@@ -96,7 +96,7 @@ test('Falsche Reihenfolge wird abgelehnt', () => {
 });
 
 test('Harter Treffer wirft gegnerische Flasche um, stoßende bleibt stehen', () => {
-  const r = simulate([{ id: 1, color: 'orange', x: 0, y: 2.39 }], { id: 2, color: 'yellow', x: 0, y: 0.3, vx: 0, vy: 3.0 });
+  const r = simulate([{ id: 1, color: 'orange', x: 0, y: 2.39 }], { id: 2, color: 'yellow', x: 0, y: 0.3, vx: 0, vy: 3.2 });
   assert.deepEqual(r.final.map(b => b.id), [2]);
   assert.equal(r.events[0].type, 'tip');
 });
