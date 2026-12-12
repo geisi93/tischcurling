@@ -22,11 +22,13 @@ Ein Browsergame nach einer in der Schule erfundenen Sportart: Drei Schultische w
 - Online 1 gegen 1 per Einladungslink bzw. Spielcode. Wer einem vollen Spiel beitritt, schaut zu.
 - Training gegen den Computer in drei Stufen
 - Zu zweit an einem Gerät
+- Schusstraining ohne Match
+- Rangliste (meiste Punkte in der Hauptrunde) und Historie der letzten Online-Spiele
 
 ## Technik
 
 - `shared/`: Spiellogik, 2D-Physik (Kreise mit Gleitreibung, Umfallen bei harten Stößen), Wertung und KI. Läuft auf Server und Client.
-- `server/`: Node.js-HTTP- und WebSocket-Server. Er rechnet jeden Wurf autoritativ und schickt die Bahn an alle Clients.
+- `server/`: Node.js-HTTP- und WebSocket-Server. Er rechnet jeden Wurf autoritativ und schickt die Bahn an alle Clients. Rangliste und Spielhistorie liegen in Firestore (Collection aus `LEADERBOARD_COLLECTION`, Test: `leaderboard-test`, Prod: `leaderboard`), lokal in `data/`.
 - `public/`: three.js-3D-Darstellung, die Eingabe zum Anschieben und die Oberfläche
 
 ```bash

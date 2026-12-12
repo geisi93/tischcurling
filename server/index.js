@@ -5,8 +5,10 @@ import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { WebSocketServer } from 'ws';
 import { Game, other } from '../shared/game.js';
+import { createLeaderboard } from './leaderboard.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const leaderboard = createLeaderboard({ root: ROOT });
 const PORT = Number(process.env.PORT) || 8080;
 
 // Statische Dateien: /public, /shared und three.js aus node_modules.
@@ -24,6 +26,12 @@ function serveStatic(req, res) {
   const url = new URL(req.url, 'http://x');
   let p = decodeURIComponent(url.pathname);
   if (p === '/healthz') { res.writeHead(200); res.end('ok'); return; }
+  if (p === '/api/leaderboard' || p === '/api/games') {
+    (p === '/api/games' ? leaderboard.recent() : leaderboard.top()).then(
+      list => { res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-cache' }); res.end(JSON.stringify(list)); },
+      e => { console.error('Rangliste:', e.message); res.writeHead(503, { 'content-type': 'application/json' }); res.end('[]'); });
+    return;
+  }
   if (p === '/') p = '/index.html';
   for (const [prefix, dir] of MOUNTS) {
     if (!p.startsWith(prefix)) continue;
@@ -159,6 +167,9 @@ wss.on('connection', ws => {
           } else if (m.t === 'throw') {
             const result = g.throw(seat, m.input);
             broadcast(room, { t: 'throwResult', result });
+            if (result.roundEnd && g.state.phase === 'over') {
+              leaderboard.recordGame(g.state).catch(e => console.error('Rangliste speichern:', e.message));
+            }
           } else if (m.t === 'rematch') {
             g.requestRematch(seat);
             pushState(room);

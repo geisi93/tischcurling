@@ -2,6 +2,9 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import WebSocket from 'ws';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 
 const PORT = 18555;
 function client() {
@@ -25,9 +28,13 @@ function client() {
 }
 
 test('Online: erstellen, beitreten, zuschauen, spielen', async () => {
-  const srv = spawn(process.execPath, ['server/index.js'], { env: { ...process.env, PORT } });
+  const lbFile = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'tc-')), 'lb.json');
+  const srv = spawn(process.execPath, ['server/index.js'], { env: { ...process.env, PORT, LEADERBOARD_FILE: lbFile, LEADERBOARD_COLLECTION: '' } });
   await new Promise(r => srv.stdout.once('data', r));
   try {
+    const lb = await fetch(`http://localhost:${PORT}/api/leaderboard`);
+    assert.equal(lb.status, 200);
+    assert.deepEqual(await lb.json(), []);
     const a = client(), b = client(), c = client();
     await Promise.all([a.open, b.open, c.open]);
     a.send({ t: 'create', name: 'Anna' });

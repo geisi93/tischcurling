@@ -76,6 +76,31 @@ input:focus, select:focus { outline: none; border-color: var(--o); }
 .rules ul { padding-left: 20px; margin: 0; display: flex; flex-direction: column; gap: 6px; }
 .rules .y { color: var(--y-d); } .rules .o { color: var(--o); }
 .rules button { margin-top: 8px; }
+.row.links { justify-content: center; gap: 12px; }
+.tabs { display: flex; gap: 4px; background: rgba(0,0,0,0.06); border-radius: 10px; padding: 3px; }
+.tabs button { flex: 1; border: none; background: none; padding: 8px; border-radius: 8px; font-weight: 600; color: #5a6472; }
+.tabs button.on { background: #fff; color: inherit; box-shadow: 0 1px 4px rgba(0,0,0,0.12); }
+.board .games { list-style: none; margin: 0; padding: 0; text-align: left; }
+.board .games li { padding: 8px 4px; border-top: 1px solid rgba(0,0,0,0.08); }
+.board .games .when { font-size: 12px; color: #5a6472; }
+.board .games .match { display: grid; grid-template-columns: 1fr auto 1fr; gap: 8px; align-items: center; font-weight: 600; }
+.board .games .match span:last-child { text-align: right; }
+.board .games .match b { font-size: 17px; }
+.board .games .yellow { color: var(--y-d); } .board .games .orange { color: var(--o); }
+.board .games .win { font-weight: 800; }
+.board .games small { display: block; text-align: center; color: #5a6472; }
+.board table { width: 100%; border-collapse: collapse; font-size: 15px; }
+.board th { font-size: 12px; text-transform: uppercase; color: #5a6472; font-weight: 600; padding: 4px 6px; }
+.board td { padding: 6px; border-top: 1px solid rgba(0,0,0,0.08); }
+.board td:nth-child(2) { text-align: left; font-weight: 600; overflow-wrap: anywhere; }
+.board th:nth-child(2) { text-align: left; }
+.board td.pts { font-weight: 800; font-size: 17px; }
+.board td.when { font-size: 12px; color: #5a6472; white-space: nowrap; }
+.board tbody tr:nth-child(1) td:first-child::before { content: '🥇'; }
+.board tbody tr:nth-child(2) td:first-child::before { content: '🥈'; }
+.board tbody tr:nth-child(3) td:first-child::before { content: '🥉'; }
+.board tbody tr:nth-child(-n+3) td:first-child { font-size: 0; }
+.board tbody tr:nth-child(-n+3) td:first-child::before { font-size: 18px; }
 
 /* ---------- HUD ---------- */
 #hud { position: fixed; top: max(10px, env(safe-area-inset-top)); left: 10px; right: 10px; display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; z-index: 10; pointer-events: none; }

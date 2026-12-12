@@ -13,6 +13,7 @@
     "test": "node --test test/"
   },
   "dependencies": {
+    "@google-cloud/firestore": "^8.7.1",
     "three": "^0.187.0",
     "ws": "^8.23.2"
   }

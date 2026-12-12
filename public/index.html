@@ -65,7 +65,7 @@
       </div>
       <button class="big" id="btn-practice">🎯 Schusstraining</button>
       <button class="big" id="btn-local">👥 Zu zweit an einem Gerät</button>
-      <button class="link" id="btn-rules">📜 Spielregeln</button>
+      <div class="row links"><button class="link" id="btn-board">🏆 Rangliste</button><button class="link" id="btn-rules">📜 Spielregeln</button></div>
       <p class="legal"><a href="/impressum.html">Impressum</a> · <a href="/datenschutz.html">Datenschutz</a> · <a href="https://github.com/geisi93/tischcurling" target="_blank" rel="noopener">GitHub</a></p>
     </div>
   </section>
@@ -133,7 +133,22 @@
       <div id="over-history"></div>
       <p id="over-wait"></p>
       <button class="big primary" id="btn-rematch">🔁 Revanche</button>
+      <button class="link" id="btn-over-board">🏆 Rangliste</button>
       <button class="link" id="btn-over-menu">Hauptmenü</button>
+    </div>
+  </section>
+
+  <!-- Rangliste -->
+  <section class="screen hidden" id="s-board">
+    <div class="panel board">
+      <h2>🏆 Rangliste</h2>
+      <div class="tabs" id="board-tabs">
+        <button data-tab="top" class="on">Bestenliste</button>
+        <button data-tab="games">Letzte Spiele</button>
+      </div>
+      <p class="sub" id="board-sub"></p>
+      <div id="board-list"></div>
+      <button class="big primary" id="btn-board-close">Zurück</button>
     </div>
   </section>
 

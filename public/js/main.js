@@ -412,6 +412,50 @@ $('btn-swap').onclick = () => { if (!app.busy && !push.dragging) app.transport.s
 $('btn-clear').onclick = () => { if (!app.busy && !push.dragging) { app.transport.send({ t: 'practiceClear' }); toast('Tisch abgeräumt', '', 1000); } };
 $('btn-rules').onclick = $('btn-rules2').onclick = () => { app.rulesBack = document.querySelector('.screen:not(.hidden)')?.id || null; show('s-rules'); };
 $('btn-rules-close').onclick = () => show(app.rulesBack);
+
+// ---------- Rangliste ----------
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const fmtWhen = iso => new Date(iso).toLocaleString('de-AT', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+const BOARD = {
+  top: {
+    url: '/api/leaderboard',
+    sub: 'Die meisten Punkte in der Hauptrunde eines Online-Spiels.',
+    render: list => `<table><thead><tr><th>#</th><th>Name</th><th>Punkte</th><th>Wann</th></tr></thead><tbody>${list.map((e, i) =>
+      `<tr><td>${i + 1}</td><td>${esc(e.name)}</td><td class="pts">${e.points}</td><td class="when">${fmtWhen(e.at)}</td></tr>`).join('')}</tbody></table>`,
+  },
+  games: {
+    url: '/api/games',
+    sub: 'Die letzten Online-Spiele, Mensch gegen Mensch.',
+    render: list => `<ul class="games">${list.map(g => {
+      const y = g.players.find(p => p.color === 'yellow') || {}, o = g.players.find(p => p.color === 'orange') || {};
+      const pl = (p, c) => `<span class="${c}${g.winnerColor === c ? ' win' : ''}">${g.winnerColor === c ? '🏆 ' : ''}${esc(p.name ?? '?')}</span>`;
+      const tb = g.tiebreaks?.length ? `<small>Stechen ${g.tiebreaks.map(t => `${t.yellow}:${t.orange}`).join(', ')}</small>` : '';
+      return `<li><div class="when">${fmtWhen(g.at)}</div><div class="match">${pl(y, 'yellow')}<b>${y.points ?? 0} : ${o.points ?? 0}</b>${pl(o, 'orange')}</div>${tb}</li>`;
+    }).join('')}</ul>`,
+  },
+};
+async function loadBoard(tab) {
+  app.boardTab = tab;
+  for (const b of document.querySelectorAll('#board-tabs button')) b.classList.toggle('on', b.dataset.tab === tab);
+  const cfg = BOARD[tab], box = $('board-list');
+  $('board-sub').textContent = cfg.sub;
+  box.textContent = 'Lade …';
+  try {
+    const res = await fetch(cfg.url, { cache: 'no-store' });
+    if (!res.ok) throw new Error();
+    const list = await res.json();
+    if (app.boardTab !== tab) return;
+    box.innerHTML = list.length ? cfg.render(list) : '<p>Noch keine Einträge – spiel ein Online-Spiel!</p>';
+  } catch { if (app.boardTab === tab) box.textContent = 'Gerade nicht erreichbar.'; }
+}
+function showBoard() {
+  app.boardBack = document.querySelector('.screen:not(.hidden)')?.id || 's-menu';
+  show('s-board');
+  loadBoard(app.boardTab || 'top');
+}
+for (const b of document.querySelectorAll('#board-tabs button')) b.onclick = () => loadBoard(b.dataset.tab);
+$('btn-board').onclick = $('btn-over-board').onclick = showBoard;
+$('btn-board-close').onclick = () => show(app.boardBack);
 $('btn-menu').onclick = $('btn-over-menu').onclick = () => {
   if (S()?.phase === 'over' || confirm('Spiel verlassen und zurück ins Hauptmenü?')) location.href = '/';
 };
