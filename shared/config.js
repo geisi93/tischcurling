@@ -43,8 +43,8 @@ export const PHYS = {
 export const PUSH = {
   tipAccel: 72,           // m/s² (geglättet über ~70 ms)
   // Wurfhilfe: Tempo wird um den Idealwert herum gedämpft (1 = keine Hilfe)
-  assistCenter: 2.6,
-  assistFactor: 0.8,
+  assistCenter: 2.52,
+  assistFactor: 0.6,
   minThrowSpeed: 0.08,    // darunter gilt Loslassen nur als Hinstellen
 };
 
