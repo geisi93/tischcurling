@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <title>Tischcurling</title>
+  <meta name="description" content="Tischcurling – das Schulsportspiel mit Eistee-Flaschen. 1 gegen 1, online oder gegen den Computer.">
+  <meta name="theme-color" content="#f4c81c">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/css/style.css">
+  <script type="importmap">
+    { "imports": { "three": "/vendor/three/build/three.module.js" } }
+  </script>
+</head>
+<body>
+  <canvas id="c"></canvas>
+
+  <!-- HUD -->
+  <div id="hud" class="hidden">
+    <div class="pcard yellow" id="pc-yellow">
+      <div class="cap"></div>
+      <div class="pinfo"><div class="pname"></div><div class="throws"></div></div>
+      <div class="pscore">0</div>
+    </div>
+    <div id="roundlabel"></div>
+    <div class="pcard orange" id="pc-orange">
+      <div class="pscore">0</div>
+      <div class="pinfo"><div class="pname"></div><div class="throws"></div></div>
+      <div class="cap"></div>
+    </div>
+  </div>
+  <div id="turnbanner" class="hidden"></div>
+  <div id="hint" class="hidden"></div>
+  <div id="tempo" class="hidden"><div id="tempofill"></div><span>Tempo</span></div>
+  <div id="toast" class="hidden"></div>
+  <div id="labels"></div>
+  <div id="inset" class="hidden"><span>Ziel</span></div>
+  <div id="conn" class="hidden">Verbindung unterbrochen – verbinde neu …</div>
+  <div id="tools" class="hidden">
+    <button id="btn-cam" title="Kamera wechseln">🎥</button>
+    <button id="btn-rules2" title="Regeln">❓</button>
+    <button id="btn-menu" title="Hauptmenü">🏠</button>
+  </div>
+
+  <!-- Hauptmenü -->
+  <section class="screen" id="s-menu">
+    <div class="panel">
+      <h1><span class="t-y">Tisch</span><span class="t-o">curling</span></h1>
+      <p class="sub">Drei Schultische, zwei Flaschen Eistee, ein Sieger.</p>
+      <label class="field">Dein Name <input id="in-name" maxlength="20" placeholder="Name" autocomplete="nickname"></label>
+      <div id="join-invite" class="hidden">
+        <p class="invite">Du wurdest zu Spiel <b id="invite-code"></b> eingeladen!</p>
+        <button class="big primary" id="btn-join-invite">Spiel beitreten</button>
+        <hr>
+      </div>
+      <button class="big primary" id="btn-create">🌐 Online-Spiel erstellen</button>
+      <div class="row">
+        <input id="in-code" maxlength="5" placeholder="CODE" autocapitalize="characters">
+        <button class="big" id="btn-join">🔗 Beitreten</button>
+      </div>
+      <div class="row">
+        <button class="big" id="btn-ai">🤖 Training gegen Computer</button>
+        <select id="sel-diff">
+          <option value="easy">Leicht</option>
+          <option value="medium" selected>Mittel</option>
+          <option value="hard">Schwer</option>
+        </select>
+      </div>
+      <button class="big" id="btn-local">👥 Zu zweit an einem Gerät</button>
+      <button class="link" id="btn-rules">📜 Spielregeln</button>
+      <p class="legal"><a href="/impressum.html">Impressum</a> · <a href="/datenschutz.html">Datenschutz</a> · <a href="https://github.com/geisi93/tischcurling" target="_blank" rel="noopener">GitHub</a></p>
+    </div>
+  </section>
+
+  <!-- Warten auf Gegner -->
+  <section class="screen hidden" id="s-wait">
+    <div class="panel">
+      <h2>Warte auf Gegner …</h2>
+      <p>Schick diesen Link oder Code an deinen Gegner:</p>
+      <div class="code" id="wait-code"></div>
+      <div class="linkbox"><input id="wait-link" readonly><button id="btn-copy">📋 Kopieren</button></div>
+      <button class="big" id="btn-share">📤 Teilen</button>
+      <button class="link" id="btn-cancel">Abbrechen</button>
+    </div>
+  </section>
+
+  <!-- Schere Stein Papier -->
+  <section class="screen hidden" id="s-rps">
+    <div class="panel">
+      <h2>Schere, Stein, Papier</h2>
+      <p class="sub">Wer zuerst 2 Runden gewinnt, wählt die Farbe.</p>
+      <div class="rps-score"><span id="rps-a"></span><b id="rps-wins"></b><span id="rps-b"></span></div>
+      <div id="rps-reveal" class="rps-reveal"></div>
+      <p id="rps-prompt"></p>
+      <div class="rps-buttons" id="rps-buttons">
+        <button data-pick="rock">✊<small>Stein</small></button>
+        <button data-pick="paper">✋<small>Papier</small></button>
+        <button data-pick="scissors">✌️<small>Schere</small></button>
+      </div>
+    </div>
+  </section>
+
+  <!-- Farbwahl -->
+  <section class="screen hidden" id="s-color">
+    <div class="panel">
+      <h2 id="color-title"></h2>
+      <p class="sub">Gelb (Zitrone) beginnt – Orange (Pfirsich) hat den letzten Wurf.</p>
+      <div class="color-buttons" id="color-buttons">
+        <button data-color="yellow" class="cbtn yellow"><span class="cap"></span>Zitrone<small>Gelb · beginnt</small></button>
+        <button data-color="orange" class="cbtn orange"><span class="cap"></span>Pfirsich<small>Orange · letzter Wurf</small></button>
+      </div>
+      <p id="color-wait"></p>
+    </div>
+  </section>
+
+  <!-- Rundenende -->
+  <section class="screen hidden overlay-light" id="s-round">
+    <div class="panel">
+      <h2 id="round-title"></h2>
+      <div class="scoreline"><div class="yellow" id="round-y"></div><div class="vs">:</div><div class="orange" id="round-o"></div></div>
+      <ul id="round-detail"></ul>
+      <p id="round-note"></p>
+      <button class="big primary" id="btn-round-next">Weiter</button>
+    </div>
+  </section>
+
+  <!-- Spielende -->
+  <section class="screen hidden" id="s-over">
+    <div class="panel">
+      <h2 id="over-title"></h2>
+      <div id="over-history"></div>
+      <p id="over-wait"></p>
+      <button class="big primary" id="btn-rematch">🔁 Revanche</button>
+      <button class="link" id="btn-over-menu">Hauptmenü</button>
+    </div>
+  </section>
+
+  <!-- Regeln -->
+  <section class="screen hidden" id="s-rules">
+    <div class="panel rules">
+      <h2>Spielregeln</h2>
+      <ul>
+        <li>Drei Schultische der Länge nach, 1 gegen 1: <b class="y">Zitrone (gelb)</b> gegen <b class="o">Pfirsich (orange)</b>.</li>
+        <li>Wer Gelb und wer Orange ist, entscheidet <b>Schere-Stein-Papier</b> (2 aus 3). Gelb beginnt.</li>
+        <li>Jeder hat <b>3 Züge</b>, abwechselnd.</li>
+        <li>Flasche greifen, <b>quer frei positionieren</b>, anschieben und <b>vor der ersten roten Linie loslassen</b> – sonst ungültig.</li>
+        <li>Zu ruckartig angeschoben? Die Flasche kippt um und der Zug ist weg.</li>
+        <li>Die Flasche muss <b>hinter der zweiten roten Linie</b> stehen bleiben, sonst ist der Wurf ungültig.</li>
+        <li>Rausstoßen ist erlaubt – aber nur, wenn die eigene Flasche dabei stehen bleibt. Umgestoßene oder vom Tisch gefallene Flaschen sind raus.</li>
+        <li>Bei einem ungültigen Zug wird der Tisch auf den Stand davor zurückgesetzt.</li>
+        <li>Wertung am Ende: hinter der Linie <b>1</b>, im großen Kreis <b>5</b>, in einem kleinen Kreis <b>10</b> Punkte. Mehr als die Hälfte des Flaschenbodens muss drin sein. Jede Flasche zählt nur einmal.</li>
+        <li>Unentschieden? <b>Stechen</b>: Tisch abräumen, 1 Zug gegen 1 Zug. Im ersten Stechen beginnt Orange, danach abwechselnd.</li>
+      </ul>
+      <h3>Steuerung</h3>
+      <p>Flasche anklicken bzw. antippen und ziehen. Langsam loslassen = nur hinstellen. Mit Schwung loslassen = Wurf. 🎥 wechselt die Kamera.</p>
+      <button class="big primary" id="btn-rules-close">Alles klar</button>
+    </div>
+  </section>
+
+  <script type="module" src="/js/main.js"></script>
+</body>
+</html>

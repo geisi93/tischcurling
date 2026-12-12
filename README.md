@@ -1,0 +1,47 @@
+# 🥤 Tischcurling
+
+Ein Browsergame nach einer in der Schule erfundenen Sportart: Drei Schultische werden der Länge nach aneinandergereiht und Eistee-Flaschen wie beim Curling ins Ziel geschoben. **Zitrone (gelbe Kappe)** gegen **Pfirsich (orange Kappe)**, 1 gegen 1.
+
+**Spielen:** https://tischcurling.test.geisi.at
+
+![Skizze des Spielfelds](docs/skizze-spielfeld.png)
+
+## Regeln
+
+- Schere-Stein-Papier (2 aus 3) entscheidet. Der Gewinner wählt die Farbe, Gelb beginnt.
+- Jeder hat 3 Züge, abwechselnd.
+- Die Flasche wird frei positioniert und angeschoben. Loslassen muss man **vor der ersten roten Linie**, sonst ist der Zug ungültig. Wer zu ruckartig schiebt, wirft die Flasche um.
+- Die Flasche muss **hinter der zweiten roten Linie** stehen bleiben.
+- Rausstoßen ist erlaubt, solange die geschobene Flasche stehen bleibt. Umgestoßene oder heruntergefallene Flaschen sind raus.
+- Bei einem ungültigen Zug wird der Tisch auf den Stand davor zurückgesetzt.
+- Wertung: hinter der Linie 1 Punkt, großer Kreis 5, kleiner Kreis 10. Mehr als die Hälfte des Flaschenbodens muss im Bereich liegen.
+- Bei Gleichstand gibt es ein Stechen mit 1 gegen 1 Zug: zuerst beginnt Orange, danach abwechselnd.
+
+## Modi
+
+- Online 1 gegen 1 per Einladungslink bzw. Spielcode. Wer einem vollen Spiel beitritt, schaut zu.
+- Training gegen den Computer in drei Stufen
+- Zu zweit an einem Gerät
+
+## Technik
+
+- `shared/`: Spiellogik, 2D-Physik (Kreise mit Gleitreibung, Umfallen bei harten Stößen), Wertung und KI. Läuft auf Server und Client.
+- `server/`: Node.js-HTTP- und WebSocket-Server. Er rechnet jeden Wurf autoritativ und schickt die Bahn an alle Clients.
+- `public/`: three.js-3D-Darstellung, die Eingabe zum Anschieben und die Oberfläche
+
+```bash
+npm install
+npm start        # http://localhost:8080
+npm test
+```
+
+Spielfeld- und Physik-Parameter stehen in `shared/config.js`.
+
+## Deployment
+
+Google Cloud Run (Projekt `tischcurling-geisi`, Region `europe-west1`). Es läuft nur eine Instanz, weil die Spielräume im Speicher liegen:
+
+```bash
+gcloud run deploy tischcurling --source . --project tischcurling-geisi --region europe-west1 \
+  --allow-unauthenticated --max-instances 1 --timeout 3600 --session-affinity
+```

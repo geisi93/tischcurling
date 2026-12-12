@@ -1,0 +1,93 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { Game } from '../shared/game.js';
+import { bottlePoints } from '../shared/geometry.js';
+import { simulate } from '../shared/physics.js';
+import { chooseThrow } from '../shared/ai.js';
+import { BIG_CIRCLE, SMALL_CIRCLES, LINE2_Y, BOTTLE_R } from '../shared/config.js';
+
+function started() {
+  const g = new Game();
+  g.setPlayer('A', 'Anna'); g.setPlayer('B', 'Bert');
+  g.rpsPick('A', 'rock'); g.rpsPick('B', 'scissors');
+  g.rpsPick('A', 'rock'); g.rpsPick('B', 'rock'); // unentschieden zählt nicht
+  g.rpsPick('A', 'paper'); g.rpsPick('B', 'rock');
+  return g;
+}
+
+test('Schere-Stein-Papier: 2 Siege nötig, Gewinner wählt Farbe', () => {
+  const g = started();
+  assert.equal(g.state.phase, 'color');
+  assert.equal(g.state.chooser, 'A');
+  assert.throws(() => g.chooseColor('B', 'yellow'));
+  g.chooseColor('A', 'orange');
+  assert.deepEqual(g.state.colors, { A: 'orange', B: 'yellow' });
+  assert.equal(g.state.round.turn, 'yellow');
+});
+
+test('Punkte: 10 / 5 / 1 / 0, mehr als halber Boden', () => {
+  const s = SMALL_CIRCLES[0];
+  assert.equal(bottlePoints({ x: s.x, y: s.y }), 10);
+  assert.equal(bottlePoints({ x: BIG_CIRCLE.x, y: BIG_CIRCLE.y }), 5);
+  assert.equal(bottlePoints({ x: 0, y: 2.62 }), 1);
+  assert.equal(bottlePoints({ x: 0, y: LINE2_Y - 0.01 }), 0);
+  // Mittelpunkt genau auf dem Kreisrand -> weniger als die Hälfte drin
+  assert.equal(bottlePoints({ x: BIG_CIRCLE.x, y: BIG_CIRCLE.y + BIG_CIRCLE.r }), 1);
+  assert.equal(bottlePoints({ x: BIG_CIRCLE.x, y: BIG_CIRCLE.y + BIG_CIRCLE.r - BOTTLE_R * 0.3 }), 5);
+});
+
+test('Ungültige Züge stellen den Tisch wieder her und zählen als Zug', () => {
+  const g = started(); g.chooseColor('A', 'yellow');
+  let r = g.throw('A', { kind: 'release', x: 0, y: 0.3, vx: 0, vy: 2.7 });
+  assert.equal(r.valid, true);
+  const before = JSON.stringify(g.state.bottles);
+  r = g.throw('B', { kind: 'release', x: 0, y: 0.5, vx: 0, vy: 2.7 }); // über die Linie
+  assert.equal(r.reason, 'line');
+  assert.equal(JSON.stringify(g.state.bottles), before);
+  r = g.throw('A', { kind: 'release', x: 0, y: 0.3, vx: 0, vy: 1.0 }); // zu kurz
+  assert.equal(r.reason, 'short');
+  r = g.throw('B', { kind: 'foul', reason: 'pushTip' });
+  assert.equal(r.reason, 'pushTip');
+  assert.equal(JSON.stringify(g.state.bottles), before);
+  assert.deepEqual(g.state.round.thrown, { yellow: 2, orange: 2 });
+});
+
+test('Falsche Reihenfolge wird abgelehnt', () => {
+  const g = started(); g.chooseColor('A', 'yellow');
+  assert.throws(() => g.throw('B', { kind: 'foul' }), /nicht dran/);
+});
+
+test('Harter Treffer wirft gegnerische Flasche um, stoßende bleibt stehen', () => {
+  const r = simulate([{ id: 1, color: 'orange', x: 0, y: 2.39 }], { id: 2, color: 'yellow', x: 0, y: 0.3, vx: 0, vy: 3.0 });
+  assert.deepEqual(r.final.map(b => b.id), [2]);
+  assert.equal(r.events[0].type, 'tip');
+});
+
+test('Unentschieden führt zum Stechen, Orange beginnt, dann abwechselnd', () => {
+  const g = started(); g.chooseColor('A', 'yellow');
+  for (let i = 0; i < 6; i++) g.throw(i % 2 ? 'B' : 'A', { kind: 'foul', reason: 'line' });
+  assert.equal(g.state.phase, 'playing');
+  assert.equal(g.state.round.kind, 'tiebreak');
+  assert.equal(g.state.round.turn, 'orange');
+  assert.equal(g.state.round.perPlayer, 1);
+  g.throw('B', { kind: 'foul' }); g.throw('A', { kind: 'foul' });
+  assert.equal(g.state.round.number, 2);
+  assert.equal(g.state.round.turn, 'yellow');
+  g.throw('A', { kind: 'release', x: 0, y: 0.3, vx: 0, vy: 2.7 });
+  const r = g.throw('B', { kind: 'foul' });
+  assert.equal(r.roundEnd.winner, 'yellow');
+  assert.equal(g.state.phase, 'over');
+  g.requestRematch('A'); g.requestRematch('B');
+  assert.equal(g.state.phase, 'rps');
+  assert.equal(g.state.players.A.name, 'Anna');
+});
+
+test('Computer (schwer) trifft meistens Punkte', () => {
+  let pts = 0;
+  for (let i = 0; i < 20; i++) {
+    const shot = chooseThrow([], 'yellow', 'hard');
+    const r = simulate([], { id: 1, color: 'yellow', ...shot });
+    if (r.final[0]) pts += bottlePoints(r.final[0]);
+  }
+  assert.ok(pts >= 50, 'Punkte: ' + pts);
+});

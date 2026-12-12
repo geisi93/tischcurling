@@ -1,0 +1,430 @@
+import { TableScene } from './scene.js';
+import { PushController } from './input.js';
+import { OnlineTransport, LocalTransport } from './net.js';
+import { START_POS, PHYS } from '/shared/config.js';
+import { bottlePoints, scoreBottles } from '/shared/geometry.js';
+import { DIFFICULTY } from '/shared/ai.js';
+
+const $ = id => document.getElementById(id);
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const RPS_EMOJI = { rock: '✊', paper: '✋', scissors: '✌️' };
+const COLOR_NAME = { yellow: 'Gelb', orange: 'Orange' };
+
+const scene = new TableScene($('c'));
+const app = {
+  transport: null, mode: null, seat: null, code: null,
+  state: null, queue: [], busy: false,
+  turnKey: null, camOverride: null, display: [], handPos: { ...START_POS },
+  lastDrag: 0,
+};
+
+// ---------- Hilfen ----------
+const S = () => app.state;
+const seatOfColor = c => (S().colors.A === c ? 'A' : 'B');
+const nameOfSeat = seat => S().players[seat]?.name || '?';
+const nameOfColor = c => nameOfSeat(seatOfColor(c));
+function canControl(color) {
+  if (app.mode === 'online') return S().colors[app.seat] === color;
+  if (app.mode === 'ai') return seatOfColor(color) === 'A';
+  return true;
+}
+function controlSeat(color) {
+  return app.mode === 'online' ? app.seat : seatOfColor(color);
+}
+
+function show(id) {
+  for (const el of document.querySelectorAll('.screen')) el.classList.toggle('hidden', el.id !== id);
+}
+let toastTimer;
+function toast(text, kind = '', ms = 2200) {
+  const t = $('toast');
+  t.textContent = text;
+  t.className = kind;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => t.classList.add('hidden'), ms);
+}
+let hintShown = 0;
+function hint(text) {
+  // Nach ein paar Zügen reicht ein kurzer Hinweis
+  if (text && text.startsWith('Flasche greifen') && ++hintShown > 2) text = 'Du bist dran – anschieben!';
+  $('hint').textContent = text || '';
+  $('hint').classList.toggle('hidden', !text);
+}
+function tempo(speed) {
+  $('tempo').classList.toggle('hidden', speed == null);
+  if (speed != null) $('tempofill').style.height = Math.min(100, speed / PHYS.maxReleaseSpeed * 100) + '%';
+}
+function autoCam(mode) {
+  app.autoCamMode = mode;
+  if (!app.camOverride) scene.setCamera(mode);
+}
+
+// ---------- Anschieben ----------
+const push = new PushController(scene, $('c'), {
+  onMove(m) {
+    const color = S().round.turn;
+    scene.setHand(color, m.x, m.y, m.tilt, m.tx, m.ty);
+    app.handPos = { x: m.x, y: m.y };
+    tempo(m.speed);
+    if (app.mode === 'online' && performance.now() - app.lastDrag > 33) {
+      app.lastDrag = performance.now();
+      app.transport.send({ t: 'drag', x: +m.x.toFixed(4), y: +m.y.toFixed(4), tilt: +m.tilt.toFixed(2), tx: +m.tx.toFixed(2), ty: +m.ty.toFixed(2) });
+    }
+  },
+  onRelease(r) {
+    hint(''); tempo(null);
+    const color = S().round.turn;
+    app.transport.send({ t: 'throw', seat: controlSeat(color), input: { kind: 'release', ...r } });
+  },
+  onFoul(reason, info) {
+    hint(''); tempo(null);
+    app.foulDir = { dx: -info.dx, dy: -info.dy };
+    const color = S().round.turn;
+    app.transport.send({ t: 'throw', seat: controlSeat(color), input: { kind: 'foul', reason } });
+  },
+});
+
+// ---------- Nachrichten ----------
+function onMessage(m) {
+  switch (m.t) {
+    case 'conn':
+      if (app.mode === 'online') $('conn').classList.toggle('hidden', m.ok);
+      break;
+    case 'joined':
+      app.seat = m.seat;
+      if (m.spectator) toast('👀 Das Spiel ist voll – du schaust zu.', '', 3500);
+      if (m.code) {
+        app.code = m.code;
+        history.replaceState(null, '', '?spiel=' + m.code);
+      }
+      break;
+    case 'drag':
+      if (!app.busy && S()?.phase === 'playing' && !canControl(S().round.turn)) {
+        scene.setHand(S().round.turn, m.x, m.y, m.tilt, m.tx, m.ty);
+        app.handPos = { x: m.x, y: m.y };
+      }
+      break;
+    case 'error':
+      toast(m.msg, 'bad');
+      if (!app.state && app.mode === 'online') { show('s-menu'); }
+      break;
+    case 'kicked':
+      toast('Das Spiel wurde in einem anderen Fenster geöffnet.', 'bad', 5000);
+      break;
+    case 'state': case 'rpsResult': case 'throwResult':
+      app.queue.push(m);
+      pump();
+      break;
+  }
+}
+
+async function pump() {
+  if (app.busy) return;
+  app.busy = true;
+  while (app.queue.length) {
+    const m = app.queue.shift();
+    try {
+      if (m.t === 'state') applyState(m.state);
+      else if (m.t === 'rpsResult') await showRpsResult(m.entry);
+      else if (m.t === 'throwResult') await playThrowResult(m.result);
+    } catch (e) { console.error(e); }
+  }
+  app.busy = false;
+  app.transport?.idle?.();
+}
+
+// ---------- Zustand anzeigen ----------
+function applyState(s) {
+  app.state = s;
+  switch (s.phase) {
+    case 'waiting': renderWait(); break;
+    case 'rps': renderRps(); break;
+    case 'color': renderColor(); break;
+    case 'playing': renderPlaying(); break;
+    case 'over': renderOver(); break;
+  }
+}
+
+function setHud(visible) {
+  for (const id of ['hud', 'tools']) $(id).classList.toggle('hidden', !visible);
+  scene.insetVisible = visible;
+  if (!visible) { $('turnbanner').classList.add('hidden'); hint(''); tempo(null); }
+}
+
+function renderWait() {
+  setHud(false);
+  show('s-wait');
+  const link = `${location.origin}/?spiel=${app.code}`;
+  $('wait-code').textContent = app.code;
+  $('wait-link').value = link;
+  $('btn-share').classList.toggle('hidden', !navigator.share);
+}
+
+function renderRps() {
+  setHud(false);
+  scene.syncBottles([]); scene.setHand(null);
+  show('s-rps');
+  const s = S();
+  $('rps-a').textContent = nameOfSeat('A');
+  $('rps-b').textContent = nameOfSeat('B');
+  $('rps-wins').textContent = `${s.rps.wins.A} : ${s.rps.wins.B}`;
+  let pickSeat = null, prompt;
+  if (app.seat === 'S') {
+    prompt = '👀 Du schaust zu – die beiden spielen Schere-Stein-Papier.';
+  } else if (app.mode === 'online') {
+    if (!s.rps.picked[app.seat]) { pickSeat = app.seat; prompt = 'Wähle!'; }
+    else prompt = `Warte auf ${nameOfSeat(app.seat === 'A' ? 'B' : 'A')} …`;
+  } else if (app.mode === 'ai') {
+    pickSeat = 'A'; prompt = 'Wähle!';
+  } else {
+    pickSeat = s.rps.picked.A ? 'B' : 'A';
+    prompt = `${nameOfSeat(pickSeat)} wählt – ${nameOfSeat(pickSeat === 'A' ? 'B' : 'A')} schaut weg! 🙈`;
+  }
+  app.rpsSeat = pickSeat;
+  $('rps-prompt').textContent = prompt;
+  $('rps-buttons').classList.toggle('disabled', !pickSeat);
+}
+
+async function showRpsResult(e) {
+  const s = S();
+  const res = e.winner ? `${nameOfSeat(e.winner)} gewinnt die Runde` : 'Unentschieden – nochmal!';
+  $('rps-reveal').innerHTML = `<span>${RPS_EMOJI[e.A]}</span><span class="vs">vs</span><span>${RPS_EMOJI[e.B]}</span>`;
+  $('rps-prompt').textContent = res;
+  $('rps-buttons').classList.add('disabled');
+  if (e.winner && s) $('rps-wins').textContent = `${s.rps.wins.A + (e.winner === 'A')} : ${s.rps.wins.B + (e.winner === 'B')}`;
+  await sleep(1700);
+}
+
+function renderColor() {
+  setHud(false);
+  show('s-color');
+  const s = S();
+  const chooser = s.chooser;
+  const can = app.mode === 'online' ? chooser === app.seat : app.mode === 'ai' ? chooser === 'A' : true;
+  $('color-title').textContent = can && app.mode !== 'local' ? 'Du hast gewonnen! Wähle deine Flasche' : `${nameOfSeat(chooser)} hat gewonnen und wählt`;
+  $('color-buttons').classList.toggle('disabled', !can);
+  $('color-wait').textContent = can ? '' : 'Warte auf die Wahl …';
+}
+
+function turnKeyOf(s) {
+  const r = s.round;
+  return `${r.kind}${r.number}-${r.thrown.yellow}-${r.thrown.orange}`;
+}
+
+function renderPlaying() {
+  const s = S();
+  show(null);
+  setHud(true);
+  updateHud();
+  const key = turnKeyOf(s);
+  if (key === app.turnKey) return; // nur Status-Update (z. B. Verbindung)
+  app.turnKey = key;
+  scene.syncBottles(s.bottles);
+  app.display = s.bottles;
+  const color = s.round.turn;
+  app.handPos = { ...START_POS };
+  scene.setHand(color, START_POS.x, START_POS.y);
+  autoCam('aim');
+  const mine = canControl(color);
+  const tb = $('turnbanner');
+  tb.className = color;
+  tb.textContent = app.seat === 'S' ? `👀 ${nameOfColor(color)} ist dran` : mine && app.mode !== 'local' ? 'Du bist dran!' : `${nameOfColor(color)} ist dran`;
+  if (mine) {
+    push.enable(color);
+    hint('Flasche greifen, quer positionieren, anschieben – und vor der roten Linie loslassen!');
+  } else {
+    push.disable();
+    hint(app.mode === 'ai' ? 'Der Computer überlegt …' : '');
+  }
+}
+
+function updateHud() {
+  const s = S();
+  if (!s.round) return;
+  const sc = scoreBottles(app.display).score;
+  for (const c of ['yellow', 'orange']) {
+    const card = $('pc-' + c);
+    const seat = seatOfColor(c);
+    const p = s.players[seat];
+    card.querySelector('.pname').innerHTML = `${escapeHtml(p?.name || '?')}${app.mode === 'online' && p && !p.connected ? ' <span class="off">(offline)</span>' : ''}`;
+    card.querySelector('.pscore').textContent = sc[c];
+    const used = s.round.thrown[c];
+    card.querySelector('.throws').innerHTML = Array.from({ length: s.round.perPlayer }, (_, i) => `<i class="${i < used ? 'used' : ''}"></i>`).join('');
+    card.classList.toggle('active', s.phase === 'playing' && s.round.turn === c);
+  }
+  $('roundlabel').textContent = s.round.kind === 'main' ? 'Hauptrunde' : `Stechen ${s.round.number}`;
+}
+
+function escapeHtml(t) {
+  return String(t).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+
+const REASONS = {
+  line: 'Ungültig – nicht vor der roten Linie losgelassen!',
+  pushTip: 'Umgefallen beim Anschieben – Zug verloren!',
+  thrownDown: 'Eigene Flasche umgefallen – Zug ungültig!',
+  short: 'Nicht hinter der zweiten Linie – ungültig!',
+};
+
+async function playThrowResult(r) {
+  push.disable();
+  hint(''); tempo(null);
+  $('turnbanner').classList.add('hidden');
+  scene.allowFollow = !app.camOverride;
+
+  if (r.sim) {
+    await new Promise(res => scene.playThrow(r.id, r.color, r.sim.frames, r.sim.events, res));
+  } else {
+    const d = r.reason === 'pushTip' ? (canControl(r.color) && app.foulDir ? app.foulDir : { dx: 0, dy: -1 }) : null;
+    if (d) await scene.tipHand(app.handPos, d.dx, d.dy);
+    else { await scene.flashHand(); }
+  }
+
+  if (r.valid) {
+    const mine = r.state.bottles.find(b => b.id === r.id);
+    const pts = mine ? bottlePoints(mine) : 0;
+    let text = pts ? `${COLOR_NAME[r.color]}: Flasche steht – ${pts} ${pts === 1 ? 'Punkt' : 'Punkte'}` : 'Flasche steht';
+    if (r.knockedOut.length) text = `💥 ${r.knockedOut.length} Flasche${r.knockedOut.length > 1 ? 'n' : ''} rausgeschossen! ` + (pts ? `(+${pts})` : '');
+    toast(text, 'good');
+    app.display = r.state.round?.kind && !r.roundEnd ? r.state.bottles : (r.roundEnd ? r.roundEnd.bottles : r.state.bottles);
+    scene.syncBottles(app.display);
+  } else {
+    toast(REASONS[r.reason] || 'Ungültig!', 'bad', 2400);
+    if (r.sim) {
+      await sleep(1100);
+      scene.syncBottles(r.before);
+      toast('Tisch wird auf den Stand vor dem Zug zurückgestellt', '', 1600);
+    }
+    app.display = r.before;
+  }
+  app.state = r.state;
+  updateHud();
+  await sleep(1300);
+
+  if (r.roundEnd) {
+    await showRoundEnd(r.roundEnd);
+  }
+  app.turnKey = null;
+  applyState(r.state);
+}
+
+async function showRoundEnd(e) {
+  scene.syncBottles(e.bottles);
+  app.display = e.bottles;
+  autoCam('house');
+  updateHud();
+  const nameY = nameOfColor('yellow'), nameO = nameOfColor('orange');
+  $('round-title').textContent = e.tie ? 'Unentschieden!' : `${e.winner === 'yellow' ? nameY : nameO} gewinnt ${e.kind === 'main' ? 'das Spiel' : 'das Stechen'}!`;
+  $('round-y').textContent = e.score.yellow;
+  $('round-o').textContent = e.score.orange;
+  $('round-detail').innerHTML = e.detail.filter(d => d.points > 0).map(d => `<li class="${d.color}">${COLOR_NAME[d.color]} +${d.points}</li>`).join('') || '<li>Keine Punkte</li>';
+  $('round-note').textContent = e.tie ? `Stechen: Tisch wird abgeräumt, 1 Zug gegen 1 Zug. ${COLOR_NAME[e.nextStarter]} beginnt.` : '';
+  show('s-round');
+  $('turnbanner').classList.add('hidden');
+  await new Promise(res => { $('btn-round-next').onclick = res; });
+  show(null);
+}
+
+function renderOver() {
+  const s = S();
+  setHud(true);
+  updateHud();
+  show('s-over');
+  const winSeat = seatOfColor(s.winner);
+  const meWon = app.seat === 'S' ? null : app.mode === 'online' ? winSeat === app.seat : app.mode === 'ai' ? winSeat === 'A' : null;
+  $('over-title').textContent = meWon === true ? '🏆 Du hast gewonnen!' : meWon === false ? `😬 ${nameOfSeat(winSeat)} gewinnt` : `🏆 ${nameOfSeat(winSeat)} gewinnt!`;
+  $('over-history').innerHTML = s.history.map(h =>
+    `<div>${h.kind === 'main' ? 'Hauptrunde' : 'Stechen ' + h.number}: <span class="yellow">${h.score.yellow}</span> : <span class="orange">${h.score.orange}</span></div>`).join('');
+  const waiting = app.mode === 'online' && s.rematch[app.seat];
+  const other = app.mode === 'online' && s.rematch[app.seat === 'A' ? 'B' : 'A'];
+  $('over-wait').textContent = waiting ? 'Warte auf deinen Gegner …' : other ? `${nameOfSeat(app.seat === 'A' ? 'B' : 'A')} will eine Revanche!` : '';
+  $('btn-rematch').disabled = !!waiting;
+  $('btn-rematch').classList.toggle('hidden', app.seat === 'S');
+  app.turnKey = null;
+}
+
+// ---------- Punkte-Schilder über den Flaschen ----------
+const labelPool = [];
+scene.onFrame = () => {
+  const show = S() && (S().phase === 'playing' || S().phase === 'over') && !scene.anims.length;
+  const list = show ? app.display.map(b => ({ b, p: bottlePoints(b) })).filter(q => q.p > 0) : [];
+  while (labelPool.length < list.length) { const d = document.createElement('div'); $('labels').appendChild(d); labelPool.push(d); }
+  labelPool.forEach((d, i) => {
+    const q = list[i];
+    if (!q) { d.style.display = 'none'; return; }
+    const pos = scene.project(q.b.x, q.b.y, 0.245);
+    d.style.display = pos.visible ? 'block' : 'none';
+    d.className = q.b.color;
+    d.textContent = '+' + q.p;
+    d.style.left = pos.x + 'px';
+    d.style.top = pos.y + 'px';
+  });
+};
+
+// ---------- Menü ----------
+const nameInput = $('in-name');
+nameInput.value = localStorage.getItem('tc_name') || '';
+nameInput.addEventListener('change', () => localStorage.setItem('tc_name', nameInput.value.trim()));
+const myName = () => nameInput.value.trim() || 'Spieler';
+
+function startOnline() {
+  app.mode = 'online';
+  if (!app.transport) app.transport = new OnlineTransport(onMessage);
+}
+function startLocal(ai) {
+  app.mode = ai ? 'ai' : 'local';
+  const names = ai ? [myName(), `Computer (${DIFFICULTY[ai].label})`] : [nameInput.value.trim() || 'Spieler 1', 'Spieler 2'];
+  if (!ai && names[0] === names[1]) names[1] = 'Spieler 2 ';
+  app.transport = new LocalTransport(onMessage, { names, ai });
+}
+
+$('btn-create').onclick = () => { startOnline(); app.transport.send({ t: 'create', name: myName() }); };
+$('btn-join').onclick = () => {
+  const code = $('in-code').value.trim().toUpperCase();
+  if (code.length < 4) return toast('Bitte den Spielcode eingeben', 'bad');
+  startOnline(); app.transport.send({ t: 'join', code, name: myName() });
+};
+$('btn-ai').onclick = () => startLocal($('sel-diff').value);
+$('btn-local').onclick = () => startLocal(null);
+$('btn-rules').onclick = $('btn-rules2').onclick = () => { app.rulesBack = document.querySelector('.screen:not(.hidden)')?.id || null; show('s-rules'); };
+$('btn-rules-close').onclick = () => show(app.rulesBack);
+$('btn-menu').onclick = $('btn-over-menu').onclick = () => {
+  if (S()?.phase === 'over' || confirm('Spiel verlassen und zurück ins Hauptmenü?')) location.href = '/';
+};
+$('btn-cancel').onclick = () => { location.href = '/'; };
+$('btn-copy').onclick = async () => {
+  try { await navigator.clipboard.writeText($('wait-link').value); toast('Link kopiert!', 'good', 1200); }
+  catch { $('wait-link').select(); }
+};
+$('btn-share').onclick = () => navigator.share?.({ title: 'Tischcurling', text: `Spiel mit mir Tischcurling! Code: ${app.code}`, url: $('wait-link').value }).catch(() => {});
+for (const b of document.querySelectorAll('#rps-buttons button')) {
+  b.onclick = () => {
+    if (!app.rpsSeat) return;
+    $('rps-buttons').classList.add('disabled');
+    app.transport.send({ t: 'rps', seat: app.rpsSeat, pick: b.dataset.pick });
+  };
+}
+for (const b of document.querySelectorAll('#color-buttons button')) {
+  b.onclick = () => app.transport.send({ t: 'color', seat: S().chooser, color: b.dataset.color });
+}
+$('btn-rematch').onclick = () => app.transport.send({ t: 'rematch', seat: app.seat || 'A' });
+
+const CAMS = [null, 'top', 'house', 'aim'];
+const CAM_NAMES = { null: 'Kamera: automatisch', top: 'Kamera: Übersicht', house: 'Kamera: Zielbereich', aim: 'Kamera: Abwurf' };
+$('btn-cam').onclick = () => {
+  app.camOverride = CAMS[(CAMS.indexOf(app.camOverride) + 1) % CAMS.length];
+  scene.setCamera(app.camOverride || app.autoCamMode || 'aim');
+  scene.allowFollow = !app.camOverride;
+  toast(CAM_NAMES[app.camOverride], '', 1000);
+};
+
+// Einladungslink
+const inviteCode = new URLSearchParams(location.search).get('spiel');
+if (inviteCode) {
+  $('join-invite').classList.remove('hidden');
+  $('invite-code').textContent = inviteCode.toUpperCase();
+  $('in-code').value = inviteCode.toUpperCase();
+  $('btn-join-invite').onclick = () => { startOnline(); app.transport.send({ t: 'join', code: inviteCode, name: myName() }); };
+}
+show('s-menu');
+window.__tc = { scene, app }; // für Tests/Debugging

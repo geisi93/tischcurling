@@ -1,0 +1,63 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import WebSocket from 'ws';
+
+const PORT = 18555;
+function client() {
+  const ws = new WebSocket(`ws://localhost:${PORT}/ws`);
+  const inbox = [];
+  const waiters = [];
+  ws.on('message', d => {
+    const m = JSON.parse(d);
+    const w = waiters.findIndex(x => x.pred(m));
+    if (w >= 0) waiters.splice(w, 1)[0].res(m); else inbox.push(m);
+  });
+  return {
+    ws, open: new Promise(r => ws.on('open', r)),
+    send: m => ws.send(JSON.stringify(m)),
+    wait: pred => {
+      const i = inbox.findIndex(pred);
+      if (i >= 0) return Promise.resolve(inbox.splice(i, 1)[0]);
+      return new Promise(res => waiters.push({ pred, res }));
+    },
+  };
+}
+
+test('Online: erstellen, beitreten, zuschauen, spielen', async () => {
+  const srv = spawn(process.execPath, ['server/index.js'], { env: { ...process.env, PORT } });
+  await new Promise(r => srv.stdout.once('data', r));
+  try {
+    const a = client(), b = client(), c = client();
+    await Promise.all([a.open, b.open, c.open]);
+    a.send({ t: 'create', name: 'Anna' });
+    const { code } = await a.wait(m => m.t === 'joined');
+    assert.match(code, /^[A-Z0-9]{5}$/);
+    b.send({ t: 'join', code: code.toLowerCase(), name: 'Bert' });
+    assert.equal((await b.wait(m => m.t === 'joined')).seat, 'B');
+    c.send({ t: 'join', code, name: 'Carla' });
+    const cj = await c.wait(m => m.t === 'joined');
+    assert.equal(cj.seat, 'S');
+    for (let i = 0; i < 2; i++) {
+      a.send({ t: 'rps', pick: 'rock' }); b.send({ t: 'rps', pick: 'scissors' });
+      await a.wait(m => m.t === 'rpsResult');
+    }
+    await a.wait(m => m.t === 'state' && m.state.phase === 'color');
+    a.send({ t: 'color', color: 'yellow' });
+    await b.wait(m => m.t === 'state' && m.state.phase === 'playing');
+    a.send({ t: 'drag', x: 0.1, y: 0.2 });
+    assert.equal((await c.wait(m => m.t === 'drag')).x, 0.1);
+    a.send({ t: 'throw', input: { kind: 'release', x: 0, y: 0.3, vx: 0, vy: 2.7 } });
+    const r = await c.wait(m => m.t === 'throwResult');
+    assert.equal(r.result.valid, true);
+    assert.ok(r.result.sim.frames.length > 10);
+    c.send({ t: 'throw', input: { kind: 'foul' } }); // Zuschauer darf nicht
+    b.send({ t: 'throw', input: { kind: 'foul' } });
+    const r2 = await a.wait(m => m.t === 'throwResult' && m.result.seat === 'B');
+    assert.equal(r2.result.seat, 'B');
+    // Wiederverbinden mit Token
+    a.ws.close();
+    await b.wait(m => m.t === 'state' && m.state.players.A.connected === false);
+    for (const x of [a, b, c]) x.ws.close();
+  } finally { srv.kill(); }
+});

@@ -1,0 +1,19 @@
+{
+  "name": "tischcurling",
+  "version": "1.0.0",
+  "description": "Tischcurling – das Schul-Sportspiel mit Eistee-Flaschen, online 1 gegen 1",
+  "type": "module",
+  "private": true,
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "start": "node server/index.js",
+    "dev": "node --watch server/index.js",
+    "test": "node --test test/"
+  },
+  "dependencies": {
+    "three": "^0.187.0",
+    "ws": "^8.23.2"
+  }
+}

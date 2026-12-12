@@ -1,0 +1,149 @@
+import { Game, other } from '/shared/game.js';
+import { chooseThrow } from '/shared/ai.js';
+import { START_POS } from '/shared/config.js';
+
+const clone = o => JSON.parse(JSON.stringify(o));
+
+/** Online über WebSocket, mit automatischem Wiederverbinden. */
+export class OnlineTransport {
+  constructor(handler) {
+    this.handler = handler;
+    this.queue = [];
+    this.retry = 0;
+    this.code = null;
+    this.token = null;
+    this.name = null;
+    this.open();
+    setInterval(() => this.send({ t: 'ping' }), 25000);
+  }
+
+  open() {
+    const url = `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws`;
+    this.ws = new WebSocket(url);
+    this.ws.onopen = () => {
+      this.retry = 0;
+      this.handler({ t: 'conn', ok: true });
+      if (this.code) this.ws.send(JSON.stringify({ t: 'join', code: this.code, token: this.token, name: this.name }));
+      for (const m of this.queue) this.ws.send(JSON.stringify(m));
+      this.queue = [];
+    };
+    this.ws.onmessage = e => {
+      const m = JSON.parse(e.data);
+      if (m.t === 'joined') {
+        this.code = m.code; this.token = m.token;
+        try { localStorage.setItem('tc_token_' + m.code, m.token); } catch {}
+      }
+      if (m.t === 'kicked') this.dead = true;
+      this.handler(m);
+    };
+    this.ws.onclose = () => {
+      if (this.dead) return;
+      this.handler({ t: 'conn', ok: false });
+      const wait = Math.min(8000, 500 * 2 ** this.retry++);
+      setTimeout(() => this.open(), wait);
+    };
+  }
+
+  send(m) {
+    if (m.t === 'create' || m.t === 'join') this.name = m.name;
+    if (m.t === 'join') {
+      this.code = String(m.code).toUpperCase();
+      try { m.token = m.token || localStorage.getItem('tc_token_' + this.code) || undefined; } catch {}
+      this.token = m.token;
+    }
+    if (this.ws.readyState === 1) this.ws.send(JSON.stringify(m));
+    else if (m.t !== 'ping' && m.t !== 'drag') this.queue.push(m);
+  }
+}
+
+/**
+ * Lokales Spiel: zwei Menschen an einem Gerät oder Mensch gegen Computer (Sitz B).
+ */
+export class LocalTransport {
+  constructor(handler, { names, ai = null }) {
+    this.handler = handler;
+    this.ai = ai; // null | 'easy' | 'medium' | 'hard'
+    this.game = new Game();
+    this.game.setPlayer('A', names[0]);
+    this.game.setPlayer('B', names[1]);
+    this.aiBusy = false;
+    setTimeout(() => {
+      this.emit({ t: 'joined', seat: 'A', local: true });
+      this.pushState();
+    });
+  }
+
+  emit(m) { this.handler(clone(m)); }
+  pushState() { this.emit({ t: 'state', state: this.game.state }); }
+
+  send(m) {
+    const seat = m.seat || 'A';
+    const g = this.game;
+    try {
+      if (m.t === 'rps') {
+        const entry = g.rpsPick(seat, m.pick);
+        if (entry) this.emit({ t: 'rpsResult', entry });
+        this.pushState();
+        if (this.ai && seat === 'A' && !entry) {
+          const e2 = g.rpsPick('B', ['rock', 'paper', 'scissors'][Math.floor(Math.random() * 3)]);
+          if (e2) this.emit({ t: 'rpsResult', entry: e2 });
+          this.pushState();
+        }
+      } else if (m.t === 'color') {
+        g.chooseColor(seat, m.color);
+        this.pushState();
+      } else if (m.t === 'throw') {
+        this.emit({ t: 'throwResult', result: g.throw(seat, m.input) });
+      } else if (m.t === 'rematch') {
+        g.requestRematch('A');
+        g.requestRematch('B');
+        this.pushState();
+      }
+    } catch (e) {
+      this.emit({ t: 'error', msg: e.message });
+    }
+  }
+
+  /** Vom Client aufgerufen, wenn alle Animationen fertig sind. */
+  idle() {
+    if (!this.ai || this.aiBusy) return;
+    const s = this.game.state;
+    if (s.phase === 'color' && s.chooser === 'B') {
+      this.aiBusy = true;
+      setTimeout(() => { this.aiBusy = false; this.send({ t: 'color', seat: 'B', color: 'orange' }); }, 900);
+    } else if (s.phase === 'playing' && s.colors.B === s.round.turn) {
+      this.aiBusy = true;
+      this.aiThrow(s);
+    }
+  }
+
+  aiThrow(s) {
+    const color = s.round.turn;
+    const t0 = performance.now();
+    const shot = chooseThrow(s.bottles, color, this.ai);
+    // Anschieben vorspielen
+    const think = Math.max(0, 900 - (performance.now() - t0));
+    setTimeout(() => {
+      const dur = 650;
+      const start = performance.now();
+      const step = () => {
+        const k = Math.min(1, (performance.now() - start) / dur);
+        const e = k * k; // beschleunigen
+        const back = { x: shot.x - shot.vx * 0.09, y: Math.max(0.06, shot.y - shot.vy * 0.09) };
+        const from = k < 0.35 ? START_POS : back;
+        const kk = k < 0.35 ? k / 0.35 : (k - 0.35) / 0.65;
+        const to = k < 0.35 ? back : shot;
+        const ee = k < 0.35 ? kk * (2 - kk) : kk * kk;
+        this.emit({ t: 'drag', x: from.x + (to.x - from.x) * ee, y: from.y + (to.y - from.y) * ee, tilt: k > 0.35 ? 0.35 * e : 0, tx: shot.vx, ty: shot.vy });
+        if (k < 1) requestAnimationFrame(step);
+        else {
+          this.aiBusy = false;
+          this.send({ t: 'throw', seat: 'B', input: { kind: 'release', ...shot } });
+        }
+      };
+      step();
+    }, think);
+  }
+}
+
+export { other };
