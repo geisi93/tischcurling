@@ -24,7 +24,8 @@ function speedFor(d, vEnd = 0) {
 
 function evaluate(bottles, color, thrownId, sim) {
   const mine = sim.final.find(b => b.id === thrownId);
-  const valid = mine && behindLine2(mine.y);
+  const knocked = sim.final.length < bottles.length + (mine ? 1 : 0);
+  const valid = mine ? behindLine2(mine.y) : knocked;
   const list = valid ? sim.final : bottles;
   const { score } = scoreBottles(list);
   const opp = color === 'yellow' ? 'orange' : 'yellow';

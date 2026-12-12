@@ -284,7 +284,8 @@ async function playThrowResult(r) {
     const mine = r.state.bottles.find(b => b.id === r.id);
     const pts = mine ? bottlePoints(mine) : 0;
     let text = pts ? `${COLOR_NAME[r.color]}: Flasche steht – ${pts} ${pts === 1 ? 'Punkt' : 'Punkte'}` : 'Flasche steht';
-    if (r.knockedOut.length) text = `💥 ${r.knockedOut.length} Flasche${r.knockedOut.length > 1 ? 'n' : ''} rausgeschossen! ` + (pts ? `(+${pts})` : '');
+    if (r.traded) text = `💥 Abtausch! ${r.knockedOut.length > 1 ? r.knockedOut.length + ' Flaschen' : 'Gegnerflasche'} und eigene Flasche sind raus`;
+    else if (r.knockedOut.length) text = `💥 ${r.knockedOut.length} Flasche${r.knockedOut.length > 1 ? 'n' : ''} rausgeschossen! ` + (pts ? `(+${pts})` : '');
     toast(text, 'good');
     app.display = r.state.round?.kind && !r.roundEnd ? r.state.bottles : (r.roundEnd ? r.roundEnd.bottles : r.state.bottles);
     scene.syncBottles(app.display);

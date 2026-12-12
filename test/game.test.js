@@ -52,6 +52,23 @@ test('Ungültige Züge stellen den Tisch wieder her und zählen als Zug', () => 
   assert.deepEqual(g.state.round.thrown, { yellow: 2, orange: 2 });
 });
 
+test('Abtausch: eigene Flasche fällt beim Rausstoßen mit um -> gültig, beide raus', () => {
+  const g = started(); g.chooseColor('A', 'orange'); // B = gelb beginnt
+  g.throw('B', { kind: 'release', x: 0, y: 0.5, vx: 0, vy: 2.45 });
+  const target = g.state.bottles[0];
+  assert.ok(target, 'Gelb steht');
+  const r = g.throw('A', { kind: 'release', x: target.x, y: 0.5, vx: 0, vy: 4.2 });
+  assert.equal(r.valid, true);
+  assert.equal(r.traded, true);
+  assert.deepEqual(g.state.bottles, []);
+});
+
+test('Eigene Flasche fällt ohne Treffer vom Tisch -> ungültig', () => {
+  const g = started(); g.chooseColor('A', 'yellow');
+  const r = g.throw('A', { kind: 'release', x: 0, y: 0.5, vx: 0, vy: 4.0 });
+  assert.equal(r.reason, 'thrownDown');
+});
+
 test('Falsche Reihenfolge wird abgelehnt', () => {
   const g = started(); g.chooseColor('A', 'yellow');
   assert.throws(() => g.throw('B', { kind: 'foul' }), /nicht dran/);

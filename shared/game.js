@@ -114,12 +114,16 @@ export class Game {
       const sim = simulate(before, release);
       result.sim = sim;
       const mine = sim.final.find(b => b.id === id);
-      if (!mine) result.reason = 'thrownDown';
-      else if (!behindLine2(mine.y)) result.reason = 'short';
+      const alive = new Set(sim.final.map(b => b.id));
+      const knockedOut = before.filter(b => !alive.has(b.id)).map(b => b.id);
+      // Eigene Flasche umgefallen, aber dabei eine andere rausgestoßen: gültig, beide sind raus.
+      const traded = !mine && knockedOut.length > 0;
+      if (!mine && !traded) result.reason = 'thrownDown';
+      else if (mine && !behindLine2(mine.y)) result.reason = 'short';
       else {
         result.valid = true;
-        const alive = new Set(sim.final.map(b => b.id));
-        result.knockedOut = before.filter(b => !alive.has(b.id)).map(b => b.id);
+        result.traded = traded;
+        result.knockedOut = knockedOut;
         s.bottles = sim.final;
       }
     }
