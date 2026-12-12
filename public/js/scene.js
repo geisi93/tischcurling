@@ -209,11 +209,17 @@ export class TableScene {
     const t2 = TABLES[2];
     tape(LINE2_Y, t2, 0.008);
     tape(LINE2_Y + BAND_W - 0.008, t2, 0.008);
-    const hatch = canvasTex(512, 64, (g, w, h) => {
+    // Kreuzschraffur (symmetrisch, damit das Band nicht optisch schief wirkt);
+    // Canvas im Seitenverhältnis des Bands, damit die Linien echte 45° haben.
+    const bw = t2.x1 - t2.x0, bh = BAND_W - 0.016;
+    const hatch = canvasTex(1024, Math.round(1024 * bh / bw), (g, w, h) => {
       g.clearRect(0, 0, w, h);
       g.strokeStyle = '#d8141c';
-      g.lineWidth = 7;
-      for (let x = -h; x < w + h; x += 22) { g.beginPath(); g.moveTo(x, h); g.lineTo(x + h, 0); g.stroke(); }
+      g.lineWidth = 3.5;
+      for (let x = -h; x < w + h; x += 26) {
+        g.beginPath(); g.moveTo(x, h); g.lineTo(x + h, 0); g.stroke();
+        g.beginPath(); g.moveTo(x, 0); g.lineTo(x + h, h); g.stroke();
+      }
     });
     const band = new THREE.Mesh(new THREE.PlaneGeometry(t2.x1 - t2.x0, BAND_W - 0.016),
       new THREE.MeshStandardMaterial({ map: hatch, transparent: true, roughness: 0.6, polygonOffset: true, polygonOffsetFactor: -2 }));
