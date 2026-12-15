@@ -65,7 +65,18 @@ export class PushController {
       this.addSample(ev.timeStamp || e.timeStamp, x, y);
       if (!this.dragging) return;
     }
-    if (this.pos.y > LINE1_Y) return this.foul('line');
+    if (this.pos.y > LINE1_Y) {
+      // Mit Schwung über die Linie: die Hand lässt automatisch an der Linie los (nachsichtig).
+      // Nur wer langsam drüberschiebt, macht einen Fehler.
+      const last = this.samples[this.samples.length - 1];
+      const v = this.velocityAt(last.t, 45);
+      if (v && v.vy >= PUSH.autoReleaseSpeed) {
+        this.pos = { x: this.pos.x, y: LINE1_Y - 0.001 };
+        this.dragging = false;
+        return this.release(v);
+      }
+      return this.foul('line');
+    }
     this.emitMove();
   }
 
@@ -122,6 +133,11 @@ export class PushController {
       this.emitMove();
       return;
     }
+    this.release(v);
+  }
+
+  release(v) {
+    const speed = Math.hypot(v.vx, v.vy);
     this.enabled = false;
     const eff = Math.max(0.05, PUSH.assistCenter + (speed - PUSH.assistCenter) * PUSH.assistFactor);
     const k = eff / speed;

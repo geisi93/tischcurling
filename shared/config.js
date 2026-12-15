@@ -51,6 +51,7 @@ export const PUSH = {
   assistCenter: 2.97,
   assistFactor: 0.6,
   minThrowSpeed: 0.08,    // darunter gilt Loslassen nur als Hinstellen
+  autoReleaseSpeed: 0.5,  // ab diesem Vorwärtstempo wird beim Überschreiten der Linie automatisch losgelassen
 };
 
 export const THROWS_MAIN = 3;

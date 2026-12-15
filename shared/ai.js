@@ -3,8 +3,8 @@ import { scoreBottles, behindLine2 } from './geometry.js';
 import { BIG_CIRCLE, SMALL_CIRCLES, LINE2_Y, BAND_W, PHYS } from './config.js';
 
 export const DIFFICULTY = {
-  easy:   { label: 'Leicht', speedSigma: 0.03, angleSigma: 0.026, think: 1 },
-  medium: { label: 'Mittel', speedSigma: 0.019, angleSigma: 0.013, think: 2 },
+  easy:   { label: 'Leicht', speedSigma: 0.06, angleSigma: 0.048, think: 0 },
+  medium: { label: 'Mittel', speedSigma: 0.042, angleSigma: 0.032, think: 1 },
   hard:   { label: 'Schwer', speedSigma: 0.009, angleSigma: 0.005, think: 3 },
 };
 

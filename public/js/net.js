@@ -86,6 +86,7 @@ export class LocalTransport {
     this.game = new Game();
     this.game.setPlayer('A', names[0]);
     this.game.setPlayer('B', names[1]);
+    if (!ai) this.game.skipRps('A'); // zu zweit an einem Gerät: Spieler 1 wählt die Flasche direkt
     this.aiBusy = false;
     setTimeout(() => {
       this.emit({ t: 'joined', seat: 'A', local: true });
@@ -117,6 +118,7 @@ export class LocalTransport {
       } else if (m.t === 'rematch') {
         g.requestRematch('A');
         g.requestRematch('B');
+        if (!this.ai) g.skipRps('A');
         this.pushState();
       }
     } catch (e) {

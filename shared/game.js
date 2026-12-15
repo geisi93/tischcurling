@@ -68,6 +68,13 @@ export class Game {
     return entry;
   }
 
+  /** Ohne Schere-Stein-Papier direkt zur Farbwahl (lokal zu zweit an einem Gerät). */
+  skipRps(chooser = 'A') {
+    if (this.s.phase !== 'rps') return;
+    this.s.phase = 'color';
+    this.s.chooser = chooser;
+  }
+
   chooseColor(seat, color) {
     if (this.s.phase !== 'color') throw new Error('Gerade wird keine Farbe gewählt.');
     if (seat !== this.s.chooser) throw new Error('Der Gewinner von Schere-Stein-Papier wählt.');

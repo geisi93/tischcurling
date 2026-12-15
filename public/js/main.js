@@ -207,7 +207,7 @@ async function showRpsResult(e) {
   $('rps-prompt').textContent = res;
   $('rps-buttons').classList.add('disabled');
   if (e.winner && s) $('rps-wins').textContent = `${s.rps.wins.A + (e.winner === 'A')} : ${s.rps.wins.B + (e.winner === 'B')}`;
-  await sleep(1700);
+  await sleep(750);
 }
 
 function renderColor() {
@@ -216,7 +216,7 @@ function renderColor() {
   const s = S();
   const chooser = s.chooser;
   const can = app.mode === 'online' ? chooser === app.seat : app.mode === 'ai' ? chooser === 'A' : true;
-  $('color-title').textContent = can && app.mode !== 'local' ? 'Du hast gewonnen! Wähle deine Flasche' : `${nameOfSeat(chooser)} hat gewonnen und wählt`;
+  $('color-title').textContent = can && app.mode !== 'local' ? 'Du hast gewonnen! Wähle deine Flasche' : app.mode === 'local' ? `${nameOfSeat(chooser)}, wähle deine Flasche` : `${nameOfSeat(chooser)} hat gewonnen und wählt`;
   $('color-buttons').classList.toggle('disabled', !can);
   $('color-wait').textContent = can ? '' : 'Warte auf die Wahl …';
 }

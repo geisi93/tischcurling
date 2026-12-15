@@ -169,3 +169,13 @@ test('Computer (schwer) trifft meistens Punkte', () => {
   }
   assert.ok(pts >= 50, 'Punkte: ' + pts);
 });
+
+test('Lokal zu zweit: ohne Schere-Stein-Papier direkt zur Farbwahl', () => {
+  const g = new Game();
+  g.setPlayer('A', 'Anna'); g.setPlayer('B', 'Bert');
+  g.skipRps('A');
+  assert.equal(g.state.phase, 'color');
+  assert.equal(g.state.chooser, 'A');
+  g.chooseColor('A', 'orange');
+  assert.equal(g.state.phase, 'playing');
+});
