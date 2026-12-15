@@ -4,6 +4,7 @@ import { OnlineTransport, LocalTransport, PracticeTransport } from './net.js';
 import { START_POS, PHYS } from '/shared/config.js';
 import { bottlePoints, scoreBottles } from '/shared/geometry.js';
 import { DIFFICULTY } from '/shared/ai.js';
+import qrcode from '/vendor/qrcode/qrcode.mjs';
 
 const $ = id => document.getElementById(id);
 const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -172,6 +173,12 @@ function renderWait() {
   const link = `${location.origin}/?spiel=${app.code}`;
   $('wait-code').textContent = app.code;
   $('wait-link').value = link;
+  try {
+    const qr = qrcode(0, 'M');
+    qr.addData(link);
+    qr.make();
+    $('wait-qr').innerHTML = qr.createSvgTag({ cellSize: 6, margin: 2, scalable: true });
+  } catch (e) { console.error(e); $('wait-qr').innerHTML = ''; }
   $('btn-share').classList.toggle('hidden', !navigator.share);
 }
 

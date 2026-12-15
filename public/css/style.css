@@ -35,6 +35,8 @@ input:focus, select:focus { outline: none; border-color: var(--o); }
 .invite { margin: 4px 0; font-size: 18px; }
 
 .code { font-size: 44px; font-weight: 900; letter-spacing: 8px; color: var(--o-d); }
+.qr { align-self: center; width: min(220px, 60vw); aspect-ratio: 1; background: white; border-radius: 12px; padding: 6px; }
+.qr svg { display: block; width: 100%; height: 100%; }
 .linkbox { display: flex; gap: 6px; }
 .linkbox input { flex: 1; font-size: 14px; min-width: 0; }
 .linkbox button { border-radius: 10px; border: 2px solid #cfd6de; background: white; padding: 0 12px; }
