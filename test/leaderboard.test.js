@@ -38,3 +38,18 @@ test('Rangliste und Spielhistorie: aus Spielende, sortiert, dauerhaft in Datei',
   // neue Instanz liest dieselben Dateien
   assert.equal((await createLeaderboard({ root: '.' }).recent()).length, 2);
 });
+
+test('Turnier-Rangliste: Siege je Name zählen, Top 10', async () => {
+  const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'tc-')), 'lb.json');
+  process.env.LEADERBOARD_FILE = file;
+  delete process.env.LEADERBOARD_COLLECTION;
+  const lb = createLeaderboard({ root: '.' });
+  await lb.recordTournament('Anna', new Date('2026-12-14T10:00:00Z'));
+  await lb.recordTournament('Bert', new Date('2026-12-14T11:00:00Z'));
+  await lb.recordTournament('anna', new Date('2026-12-14T12:00:00Z'));
+  await lb.recordTournament('Cleo', new Date('2026-12-14T09:00:00Z'));
+  const c = await lb.champions();
+  assert.deepEqual(c.map(x => [x.name, x.wins]), [['anna', 2], ['Cleo', 1], ['Bert', 1]]);
+  for (let i = 0; i < 12; i++) await lb.recordGame({ ...state('P' + i, 'Q' + i, i, 0), winner: 'yellow' });
+  assert.equal((await lb.top()).length, 10);
+});

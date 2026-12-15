@@ -30,6 +30,10 @@ export class OnlineTransport {
     this.ws.onopen = () => {
       this.retry = 0;
       this.handler({ t: 'conn', ok: true });
+      if (this.tourCode) {
+        this.ws.send(JSON.stringify({ t: 'tjoin', code: this.tourCode, token: this.tourToken, name: this.name }));
+        this.queue = this.queue.filter(m => m.t !== 'tjoin' && m.t !== 'tcreate');
+      }
       if (this.joined && this.code) {
         this.ws.send(JSON.stringify({ t: 'join', code: this.code, token: this.token, name: this.name }));
         this.queue = this.queue.filter(m => m.t !== 'join' && m.t !== 'create');
@@ -52,6 +56,13 @@ export class OnlineTransport {
           }
         } catch {}
       }
+      if (m.t === 'tjoined') {
+        this.tourCode = m.code;
+        if (m.token) {
+          this.tourToken = m.token;
+          try { localStorage.setItem('tc_ttoken_' + m.code, m.token); } catch {}
+        }
+      }
       if (m.t === 'kicked') this.dead = true;
       this.handler(m);
     };
@@ -64,7 +75,13 @@ export class OnlineTransport {
   }
 
   send(m) {
-    if (m.t === 'create' || m.t === 'join') this.name = m.name;
+    if (m.t === 'create' || m.t === 'join' || m.t === 'tcreate' || m.t === 'tjoin') this.name = m.name;
+    if (m.t === 'tjoin') {
+      this.tourCode = String(m.code).toUpperCase();
+      try { m.token = m.token || localStorage.getItem('tc_ttoken_' + this.tourCode) || undefined; } catch {}
+      this.tourToken = m.token;
+    }
+    if (m.t === 'leaveRoom') { this.joined = false; this.code = null; this.token = null; }
     if (m.t === 'join') {
       this.code = String(m.code).toUpperCase();
       try { m.token = m.token || sessionStorage.getItem('tc_token_' + this.code) || undefined; } catch {}

@@ -5,6 +5,7 @@ import { START_POS, PHYS } from '/shared/config.js';
 import { bottlePoints, scoreBottles } from '/shared/geometry.js';
 import { DIFFICULTY } from '/shared/ai.js';
 import qrcode from '/vendor/qrcode/qrcode.mjs';
+import { Fireworks } from './fireworks.js';
 
 const $ = id => document.getElementById(id);
 const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -17,6 +18,8 @@ const app = {
   state: null, queue: [], busy: false,
   turnKey: null, camOverride: null, display: [], handPos: { ...START_POS },
   lastDrag: 0,
+  // Turnier
+  tcode: null, tour: null, tme: null, autoJoined: new Set(), gen: 0, celebrated: false,
 };
 
 // ---------- Hilfen ----------
@@ -96,11 +99,26 @@ function onMessage(m) {
       app.seat = m.seat;
       if (m.spectator) toast('👀 Das Spiel ist voll – du schaust zu.', '', 3500);
       if (m.code) {
+        if (app.awaitJoin === m.code) app.awaitJoin = null;
         app.code = m.code;
-        history.replaceState(null, '', '?spiel=' + m.code);
+        if (!app.tcode) history.replaceState(null, '', '?spiel=' + m.code);
       }
       break;
+    case 'tjoined':
+      app.tcode = m.code;
+      app.tme = m.me;
+      history.replaceState(null, '', '?turnier=' + m.code);
+      if (m.viewer) toast('👀 Das Turnier läuft schon – du schaust zu.', '', 3500);
+      break;
+    case 'tstate':
+      onTourState(m.tour, m.me);
+      break;
+    case 'tremoved':
+      toast('Du wurdest aus dem Turnier entfernt.', 'bad', 4000);
+      setTimeout(() => { location.href = '/'; }, 1500);
+      break;
     case 'drag':
+      if (app.tcode && (!app.code || app.awaitJoin)) break;
       if (!app.busy && S()?.phase === 'playing' && !canControl(S().round.turn)) {
         scene.setHand(S().round.turn, m.x, m.y, m.tilt, m.tx, m.ty);
         app.handPos = { x: m.x, y: m.y };
@@ -108,7 +126,8 @@ function onMessage(m) {
       break;
     case 'error':
       toast(m.msg, 'bad');
-      if (!app.state && app.mode === 'online') {
+      if (app.tcode && app.tour && app.awaitJoin) { leaveRoom(); break; }
+      if (!app.state && app.mode === 'online' && (!app.tcode || !app.tour)) {
         show('s-menu');
         history.replaceState(null, '', '/');
         app.transport.dead = true; app.transport.ws?.close();
@@ -119,6 +138,8 @@ function onMessage(m) {
       toast('Das Spiel wurde in einem anderen Fenster geöffnet.', 'bad', 5000);
       break;
     case 'state': case 'rpsResult': case 'throwResult':
+      // Turnier: Nachrichten aus einem verlassenen Raum ignorieren
+      if (app.tcode && (!app.code || app.awaitJoin)) break;
       app.queue.push(m);
       pump();
       break;
@@ -128,14 +149,16 @@ function onMessage(m) {
 async function pump() {
   if (app.busy) return;
   app.busy = true;
-  while (app.queue.length) {
+  const gen = app.gen; // Raumwechsel im Turnier: alte Abläufe nicht weiterführen
+  while (app.queue.length && gen === app.gen) {
     const m = app.queue.shift();
     try {
       if (m.t === 'state') applyState(m.state);
       else if (m.t === 'rpsResult') await showRpsResult(m.entry);
-      else if (m.t === 'throwResult') await playThrowResult(m.result);
+      else if (m.t === 'throwResult') await playThrowResult(m.result, gen);
     } catch (e) { console.error(e); }
   }
+  if (gen !== app.gen) return;
   app.busy = false;
   app.transport?.idle?.();
 }
@@ -173,12 +196,7 @@ function renderWait() {
   const link = `${location.origin}/?spiel=${app.code}`;
   $('wait-code').textContent = app.code;
   $('wait-link').value = link;
-  try {
-    const qr = qrcode(0, 'M');
-    qr.addData(link);
-    qr.make();
-    $('wait-qr').innerHTML = qr.createSvgTag({ cellSize: 6, margin: 2, scalable: true });
-  } catch (e) { console.error(e); $('wait-qr').innerHTML = ''; }
+  fillInvite($('wait-qr'), link);
   $('btn-share').classList.toggle('hidden', !navigator.share);
 }
 
@@ -291,7 +309,7 @@ const REASONS = {
   short: 'Nicht über die Gültigkeitslinie – Flasche kommt weg!',
 };
 
-async function playThrowResult(r) {
+async function playThrowResult(r, gen = app.gen) {
   push.disable();
   hint(''); tempo(null);
   $('turnbanner').classList.add('hidden');
@@ -328,9 +346,11 @@ async function playThrowResult(r) {
   updateHud();
   await sleep(1300);
 
+  if (gen !== app.gen) return;
   if (r.roundEnd) {
     await showRoundEnd(r.roundEnd);
   }
+  if (gen !== app.gen) return;
   app.turnKey = null;
   applyState(r.state);
 }
@@ -348,7 +368,8 @@ async function showRoundEnd(e) {
   $('round-note').textContent = e.tie ? `Stechen: Tisch wird abgeräumt, 1 Zug gegen 1 Zug. ${COLOR_NAME[e.nextStarter]} beginnt.` : '';
   show('s-round');
   $('turnbanner').classList.add('hidden');
-  await new Promise(res => { $('btn-round-next').onclick = res; });
+  await new Promise(res => { app.roundWait = res; $('btn-round-next').onclick = res; });
+  app.roundWait = null;
   show(null);
 }
 
@@ -366,7 +387,12 @@ function renderOver() {
   const other = app.mode === 'online' && s.rematch[app.seat === 'A' ? 'B' : 'A'];
   $('over-wait').textContent = waiting ? 'Warte auf deinen Gegner …' : other ? `${nameOfSeat(app.seat === 'A' ? 'B' : 'A')} will eine Revanche!` : '';
   $('btn-rematch').disabled = !!waiting;
-  $('btn-rematch').classList.toggle('hidden', app.seat === 'S');
+  $('btn-rematch').classList.toggle('hidden', app.seat === 'S' || !!s.tournament);
+  $('btn-over-tour').classList.toggle('hidden', !app.tcode);
+  if (app.tcode) updateOverTourBtn();
+  $('btn-over-menu').classList.toggle('hidden', !!app.tcode);
+  if (s.tournament) setTimeout(maybeCelebrate, 600);
+  if (s.tournament) $('over-history').insertAdjacentHTML('afterbegin', `<div class="sub">🏆 Turnier · ${esc(s.tournament.round)}</div>`);
   app.turnKey = null;
 }
 
@@ -409,6 +435,10 @@ $('btn-create').onclick = () => { showConnecting('Spiel wird erstellt …'); sta
 $('btn-join').onclick = () => {
   const code = $('in-code').value.trim().toUpperCase();
   if (code.length < 4) return toast('Bitte den Spielcode eingeben', 'bad');
+  if (code[0] === 'T') {
+    if (!nameInput.value.trim()) { nameInput.focus(); return toast('Bitte zuerst deinen Namen eingeben', 'bad'); }
+    return startTour({ t: 'tjoin', code, name: myName() });
+  }
   showConnecting('Trete Spiel bei …'); startOnline(); app.transport.send({ t: 'join', code, name: myName() });
 };
 $('btn-ai').onclick = () => startLocal($('sel-diff').value);
@@ -419,15 +449,228 @@ $('btn-clear').onclick = () => { if (!app.busy && !push.dragging) { app.transpor
 $('btn-rules').onclick = $('btn-rules2').onclick = () => { app.rulesBack = document.querySelector('.screen:not(.hidden)')?.id || null; show('s-rules'); };
 $('btn-rules-close').onclick = () => show(app.rulesBack);
 
+// ---------- Turnier ----------
+const tName = id => app.tour?.players.find(p => p.id === id)?.name || '?';
+const tRound = () => app.tour?.rounds[app.tour.rounds.length - 1] || null;
+const tMyMatch = () => (app.tme && tRound()?.matches.find(m => m.a === app.tme || m.b === app.tme)) || null;
+const onTourScreen = () => !$('s-tour').classList.contains('hidden');
+
+function fillInvite(qrEl, link) {
+  try {
+    const qr = qrcode(0, 'M');
+    qr.addData(link);
+    qr.make();
+    qrEl.innerHTML = qr.createSvgTag({ cellSize: 6, margin: 2, scalable: true });
+  } catch (e) { console.error(e); qrEl.innerHTML = ''; }
+}
+
+/** Raumzustand zurücksetzen (Wechsel zwischen Turnierspielen ohne Neuladen). */
+function resetRoom() {
+  app.gen++;
+  app.queue = [];
+  app.busy = false;
+  app.roundWait?.();
+  app.state = null; app.turnKey = null; app.seat = null; app.code = null; app.display = [];
+  app.awaitJoin = null;
+  push.disable();
+  scene.syncBottles([]); scene.setHand(null);
+  setHud(false);
+}
+
+function enterRoom(code, own) {
+  resetRoom();
+  app.code = code;
+  app.awaitJoin = code;
+  showConnecting(own ? 'Dein Turnierspiel wird geladen …' : 'Zuschauen …');
+  const tok = own ? (app.transport.tourToken || undefined) : undefined;
+  app.transport.send({ t: 'join', code, token: tok, tokens: [], name: myName() });
+}
+
+function leaveRoom() {
+  if (app.code) app.transport.send({ t: 'leaveRoom' });
+  resetRoom();
+  showTour();
+}
+
+/**
+ * Neues eigenes Spiel: automatisch hin, wenn ich gerade in keinem Spiel bin (Übersicht)
+ * oder nur zuschaue. Vom Spielende-Bildschirm geht es per Knopf weiter.
+ */
+function maybeAutoJoin(prev = app.tour) {
+  const mm = tMyMatch();
+  if (!mm || mm.winner || !mm.room || app.autoJoined.has(mm.room)) return false;
+  if (app.code && app.seat !== 'S') return false;
+  app.autoJoined.add(mm.room);
+  if (prev && prev.phase === 'running' && tRound().number > 1) toast(`🏆 ${tRound().label}! Los geht's.`, 'good', 2500);
+  enterRoom(mm.room, true);
+  return true;
+}
+
+function updateOverTourBtn() {
+  const mm = tMyMatch();
+  const next = mm && !mm.winner && mm.room && mm.room !== app.code;
+  $('btn-over-tour').textContent = next ? '▶️ Weiter zum nächsten Spiel' : '🏆 Zurück zum Turnier';
+}
+
+function showTour() {
+  if (maybeAutoJoin()) return;
+  show('s-tour');
+  renderTour();
+  maybeCelebrate();
+}
+
+// Siegerehrung einmal automatisch, sobald man nicht mehr mitten in einer Animation steckt
+function maybeCelebrate() {
+  if (app.tour?.phase !== 'done' || app.celebrated) return;
+  if (app.code && S() && S().phase !== 'over') return;
+  app.celebrated = true;
+  celebrate();
+}
+
+function onTourState(tour, me) {
+  const prev = app.tour;
+  app.tour = tour;
+  app.tme = me;
+  const mm = tMyMatch();
+  // Kampflos entschieden, während ich noch im Spiel bin
+  if (mm && mm.winner && mm.walkover && app.code === mm.room && S()?.phase !== 'over') {
+    toast(mm.winner === me ? '✅ Dein Gegner ist nicht mehr da – du bist kampflos weiter!' : '❌ Du warst zu lange weg – Spiel kampflos verloren.', mm.winner === me ? 'good' : 'bad', 4000);
+    leaveRoom();
+  }
+  if (maybeAutoJoin(prev)) return;
+  updateOverTourBtn();
+  if (!app.code) {
+    const other = document.querySelector('.screen:not(.hidden)')?.id;
+    if (other === 's-board' || other === 's-rules') renderTour(); else showTour();
+  }
+  maybeCelebrate();
+}
+
+function renderTour() {
+  const t = app.tour;
+  if (!t) return;
+  const me = app.tme;
+  const isHost = me && me === t.hostId;
+  const round = tRound();
+  const mm = tMyMatch();
+  $('tour-title').textContent = t.phase === 'lobby' ? '🏆 Turnier – Anmeldung' : t.phase === 'done' ? '🏆 Turnier beendet' : `🏆 Turnier – ${round.label}`;
+  let status;
+  if (t.phase === 'lobby') {
+    status = isHost ? `Du leitest das Turnier. Starte, sobald alle da sind (mindestens 4 Spieler).` : 'Du bist dabei! Warte, bis der Turnierleiter startet …';
+    if (!me) status = 'Du schaust zu.';
+  } else if (t.phase === 'done') {
+    status = `🥇 ${tName(t.champion)} hat das Turnier gewonnen!`;
+  } else if (!me) {
+    status = '👀 Du schaust zu.';
+  } else if (t.players.find(p => p.id === me)?.out) {
+    status = 'Ausgeschieden – du kannst die anderen Spiele anschauen.';
+  } else if (round.bye === me) {
+    status = '🎟️ Freilos! Du bist direkt in der nächsten Runde. Schau solange zu.';
+  } else if (mm && !mm.winner) {
+    status = `Dein Spiel: gegen ${tName(mm.a === me ? mm.b : mm.a)}`;
+  } else {
+    status = '✅ Gewonnen! Warte, bis die anderen Spiele fertig sind …';
+  }
+  $('tour-status').textContent = status;
+  $('btn-tour-play').classList.toggle('hidden', !(t.phase === 'running' && mm && !mm.winner));
+
+  // Einladung nur in der Anmeldung
+  $('tour-invite').classList.toggle('hidden', t.phase !== 'lobby');
+  if (t.phase === 'lobby') {
+    const link = `${location.origin}/?turnier=${t.code}`;
+    if ($('tour-link').value !== link) {
+      $('tour-link').value = link;
+      $('tour-code').textContent = t.code;
+      fillInvite($('tour-qr'), link);
+      $('btn-tshare').classList.toggle('hidden', !navigator.share);
+    }
+  }
+
+  $('tour-players-title').textContent = `Spieler (${t.players.length})`;
+  $('tour-players').innerHTML = t.players.map(p => {
+    const cls = [p.id === me ? 'me' : '', p.out ? 'out' : '', !p.connected ? 'off' : ''].join(' ');
+    const kick = isHost && t.phase === 'lobby' && p.id !== me ? `<button data-kick="${p.id}" title="Entfernen">×</button>` : '';
+    return `<li class="${cls}">${p.id === t.champion ? '🥇 ' : p.id === t.hostId ? '👑 ' : ''}${esc(p.name)}${kick}</li>`;
+  }).join('');
+  for (const b of $('tour-players').querySelectorAll('[data-kick]')) b.onclick = () => app.transport.send({ t: 'tkick', id: Number(b.dataset.kick) });
+
+  const start = $('btn-tour-start');
+  start.classList.toggle('hidden', !(isHost && t.phase === 'lobby'));
+  start.disabled = t.players.length < 4;
+  start.textContent = t.players.length < 4 ? `Noch ${4 - t.players.length} Spieler nötig` : `🚀 Turnier starten (${t.players.length} Spieler)`;
+
+  $('tour-rounds').innerHTML = [...t.rounds].reverse().map(r => {
+    const rows = r.matches.map(m => {
+      const side = id => `<span class="${m.winner ? (m.winner === id ? 'win' : 'lose') : ''}">${m.winner === id ? '🏆 ' : ''}${esc(tName(id))}</span>`;
+      const mine = m.a === me || m.b === me;
+      let act = '';
+      if (m.winner) act = m.walkover ? '<small>kampflos</small>' : '';
+      else if (r === tRound() && !mine && m.room) act = `<button data-watch="${m.room}">👀</button>`;
+      else if (!m.winner) act = '<small>läuft</small>';
+      return `<div class="tour-match${mine ? ' mine' : ''}">${side(m.a)}<span class="vs">vs</span>${side(m.b)}${act}</div>`;
+    }).join('');
+    const bye = r.bye ? `<div class="tour-bye">🎟️ Freilos: ${esc(tName(r.bye))}</div>` : '';
+    return `<div class="tour-round"><h4>${esc(r.label)}</h4>${rows}${bye}</div>`;
+  }).join('');
+  for (const b of $('tour-rounds').querySelectorAll('[data-watch]')) b.onclick = () => enterRoom(b.dataset.watch, false);
+  $('btn-tour-champ').classList.toggle('hidden', t.phase !== 'done');
+}
+
+// ---------- Siegerehrung ----------
+const fireworks = new Fireworks($('fireworks'), $('confetti'));
+function celebrate() {
+  const t = app.tour;
+  if (!t || !t.champion) return;
+  $('champ-name').textContent = tName(t.champion);
+  $('champ-me').textContent = t.champion === app.tme ? '🎉 Das bist DU! 🎉' : '';
+  const el = $('celebrate');
+  // Animationen neu starten
+  el.classList.add('hidden'); void el.offsetWidth;
+  el.classList.remove('hidden');
+  fireworks.start();
+}
+$('btn-celebrate-close').onclick = () => { $('celebrate').classList.add('hidden'); fireworks.stop(); };
+$('btn-tour-champ').onclick = celebrate;
+
+function startTour(msg) {
+  app.mode = 'online';
+  if (!app.transport) app.transport = new OnlineTransport(onMessage);
+  showConnecting(msg.t === 'tcreate' ? 'Turnier wird erstellt …' : 'Trete Turnier bei …');
+  app.transport.send(msg);
+}
+$('btn-tcreate').onclick = () => {
+  if (!nameInput.value.trim()) { nameInput.focus(); return toast('Bitte zuerst deinen Namen eingeben', 'bad'); }
+  startTour({ t: 'tcreate', name: myName() });
+};
+$('btn-tour-start').onclick = () => app.transport.send({ t: 'tstart' });
+$('btn-tour-play').onclick = () => { const mm = tMyMatch(); if (mm?.room) enterRoom(mm.room, true); };
+$('btn-over-tour').onclick = () => { if (S()?.phase === 'over') leaveRoom(); }; // nicht, wenn schon ins nächste Spiel gewechselt wurde
+$('btn-tour-leave').onclick = () => {
+  const running = app.tour?.phase === 'running' && app.tme && !app.tour.players.find(p => p.id === app.tme)?.out;
+  if (!running || confirm('Turnier verlassen? Wer länger als 2 Minuten weg ist, verliert sein Spiel kampflos.')) location.href = '/';
+};
+$('btn-tour-board').onclick = () => showBoard();
+$('btn-tcopy').onclick = async () => {
+  try { await navigator.clipboard.writeText($('tour-link').value); toast('Link kopiert!', 'good', 1200); }
+  catch { $('tour-link').select(); }
+};
+$('btn-tshare').onclick = () => navigator.share?.({ title: 'Tischcurling-Turnier', text: `Mach mit beim Tischcurling-Turnier! Code: ${app.tour?.code}`, url: $('tour-link').value }).catch(() => {});
+
 // ---------- Rangliste ----------
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const fmtWhen = iso => new Date(iso).toLocaleString('de-AT', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
 const BOARD = {
   top: {
     url: '/api/leaderboard',
-    sub: 'Die meisten Punkte in der Hauptrunde eines Online-Spiels.',
+    sub: 'Top 10: die meisten Punkte in der Hauptrunde eines Online-Spiels.',
     render: list => `<table><thead><tr><th>#</th><th>Name</th><th>Punkte</th><th>Wann</th></tr></thead><tbody>${list.map((e, i) =>
       `<tr><td>${i + 1}</td><td>${esc(e.name)}</td><td class="pts">${e.points}</td><td class="when">${fmtWhen(e.at)}</td></tr>`).join('')}</tbody></table>`,
+  },
+  champions: {
+    url: '/api/champions',
+    sub: 'Die meisten Turniersiege (Online-Turniere).',
+    render: list => `<table><thead><tr><th>#</th><th>Name</th><th>Siege</th><th>Zuletzt</th></tr></thead><tbody>${list.map((e, i) =>
+      `<tr><td>${i === 0 ? '🥇' : i === 1 ? '🥈' : i === 2 ? '🥉' : i + 1}</td><td>${esc(e.name)}</td><td class="pts">${e.wins}</td><td class="when">${fmtWhen(e.lastAt)}</td></tr>`).join('')}</tbody></table>`,
   },
   games: {
     url: '/api/games',
@@ -451,7 +694,7 @@ async function loadBoard(tab) {
     if (!res.ok) throw new Error();
     const list = await res.json();
     if (app.boardTab !== tab) return;
-    box.innerHTML = list.length ? cfg.render(list) : '<p>Noch keine Einträge – spiel ein Online-Spiel!</p>';
+    box.innerHTML = list.length ? cfg.render(list) : `<p>Noch keine Einträge – ${tab === 'champions' ? 'gewinn ein Online-Turnier' : 'spiel ein Online-Spiel'}!</p>`;
   } catch { if (app.boardTab === tab) box.textContent = 'Gerade nicht erreichbar.'; }
 }
 function showBoard() {
@@ -463,6 +706,12 @@ for (const b of document.querySelectorAll('#board-tabs button')) b.onclick = () 
 $('btn-board').onclick = $('btn-over-board').onclick = showBoard;
 $('btn-board-close').onclick = () => show(app.boardBack);
 $('btn-menu').onclick = $('btn-over-menu').onclick = () => {
+  if (app.tcode) {
+    const playing = S() && S().phase !== 'over' && app.seat && app.seat !== 'S';
+    if (!app.code) return showTour();
+    if (!playing || confirm('Zur Turnierübersicht? Dein Spiel bleibt offen – du kannst über „Zu meinem Spiel" zurück.')) leaveRoom();
+    return;
+  }
   if (S()?.phase === 'over' || confirm('Spiel verlassen und zurück ins Hauptmenü?')) location.href = '/';
 };
 for (const b of document.querySelectorAll('.leave')) b.onclick = () => { location.href = '/'; };
@@ -494,7 +743,20 @@ $('btn-cam').onclick = () => {
 
 // Einladungslink
 const inviteCode = new URLSearchParams(location.search).get('spiel');
-if (inviteCode) {
+const tourCode = new URLSearchParams(location.search).get('turnier');
+if (tourCode) {
+  const code = tourCode.toUpperCase();
+  let known = null;
+  try { known = localStorage.getItem('tc_ttoken_' + code); } catch {}
+  if (known || nameInput.value.trim()) startTour({ t: 'tjoin', code, name: myName() });
+  else {
+    // Für die Turnier-Rangliste braucht es einen echten Namen
+    show('s-menu');
+    $('in-code').value = code;
+    nameInput.focus();
+    toast('Name eingeben und „Beitreten" drücken', '', 4000);
+  }
+} else if (inviteCode) {
   // Einladungslink: direkt beitreten (Name von früher oder "Gast")
   $('in-code').value = inviteCode.toUpperCase();
   showConnecting('Trete Spiel ' + inviteCode.toUpperCase() + ' bei …');

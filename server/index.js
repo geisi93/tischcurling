@@ -6,6 +6,10 @@ import { fileURLToPath } from 'node:url';
 import { WebSocketServer } from 'ws';
 import { Game, other } from '../shared/game.js';
 import { createLeaderboard } from './leaderboard.js';
+import { Tournament } from './tournament.js';
+
+// Wer im Turnier so lange nicht verbunden ist, verliert sein laufendes Spiel kampflos.
+const WALKOVER_MS = Number(process.env.WALKOVER_MS) || 120 * 1000;
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const leaderboard = createLeaderboard({ root: ROOT });
@@ -27,8 +31,8 @@ function serveStatic(req, res) {
   const url = new URL(req.url, 'http://x');
   let p = decodeURIComponent(url.pathname);
   if (p === '/healthz') { res.writeHead(200); res.end('ok'); return; }
-  if (p === '/api/leaderboard' || p === '/api/games') {
-    (p === '/api/games' ? leaderboard.recent() : leaderboard.top()).then(
+  if (p === '/api/leaderboard' || p === '/api/games' || p === '/api/champions') {
+    (p === '/api/games' ? leaderboard.recent() : p === '/api/champions' ? leaderboard.champions() : leaderboard.top()).then(
       list => { res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-cache' }); res.end(JSON.stringify(list)); },
       e => { console.error('Rangliste:', e.message); res.writeHead(503, { 'content-type': 'application/json' }); res.end('[]'); });
     return;
@@ -59,12 +63,69 @@ const wss = new WebSocketServer({ server, path: '/ws', maxPayload: 64 * 1024 });
 const rooms = new Map();
 const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 
+/** code -> { t: Tournament, conns: Map<playerId, ws>, viewers: Set<ws>, lastSeen: Map<playerId, ms>, touched } */
+const tournaments = new Map();
+
+// Spielcodes beginnen nie mit T, Turniercodes immer (T + 4 Zeichen).
 function newCode() {
   for (;;) {
     let c = '';
     for (let i = 0; i < 5; i++) c += CODE_CHARS[crypto.randomInt(CODE_CHARS.length)];
-    if (!rooms.has(c)) return c;
+    if (c[0] !== 'T' && !rooms.has(c)) return c;
   }
+}
+function newTourCode() {
+  for (;;) {
+    let c = 'T';
+    for (let i = 0; i < 4; i++) c += CODE_CHARS[crypto.randomInt(CODE_CHARS.length)];
+    if (!tournaments.has(c)) return c;
+  }
+}
+
+const isOpen = ws => ws && ws.readyState === 1;
+
+function tourView(tr) {
+  return tr.t.view(p => isOpen(tr.conns.get(p.id)));
+}
+function pushTour(tr) {
+  const view = tourView(tr);
+  for (const [pid, ws] of tr.conns) send(ws, { t: 'tstate', tour: view, me: pid });
+  for (const ws of tr.viewers) send(ws, { t: 'tstate', tour: view, me: null });
+}
+
+/** Für jedes Spiel der aktuellen Runde einen normalen Spielraum anlegen. */
+function openRoundRooms(tr) {
+  const r = tr.t.round;
+  if (!r) return;
+  for (const m of r.matches) {
+    if (m.room) continue;
+    const code = newCode();
+    const game = new Game();
+    const pa = tr.t.player(m.a), pb = tr.t.player(m.b);
+    game.setPlayer('A', pa.name);
+    game.setPlayer('B', pb.name);
+    game.setConnected('A', false);
+    game.setConnected('B', false);
+    game.s.tournament = { code: tr.t.code, round: r.label };
+    rooms.set(code, {
+      code, game, spectators: new Set(), touched: Date.now(),
+      seats: { A: { token: pa.token, ws: null }, B: { token: pb.token, ws: null } },
+      tour: tr.t.code, matchId: m.id,
+    });
+    m.room = code;
+  }
+  tr.roundStart = Date.now(); // Abwesenheit zählt erst ab Rundenbeginn
+}
+
+/** Ergebnis eines Turnierspiels eintragen, ggf. nächste Runde starten. */
+function tourResult(tr, matchId, winnerId, walkover) {
+  const { newRound } = tr.t.setWinner(matchId, winnerId, walkover);
+  tr.touched = Date.now();
+  if (newRound) openRoundRooms(tr);
+  if (newRound === null && tr.t.champion) {
+    leaderboard.recordTournament(tr.t.player(tr.t.champion).name).catch(e => console.error('Turnier speichern:', e.message));
+  }
+  pushTour(tr);
 }
 
 function send(ws, msg) {
@@ -81,8 +142,23 @@ function pushState(room) {
 wss.on('connection', ws => {
   let room = null;
   let seat = null;
+  let tour = null; // Turnier dieser Verbindung
+  let tpid = null; // Spieler-Id im Turnier (null = Zuschauer)
+
+  // Aus dem bisherigen Spielraum austreten (Turnier: nächstes Spiel, zurück zur Übersicht)
+  const detach = () => {
+    if (!room) return;
+    if (seat === 'S') room.spectators.delete(ws);
+    else if (room.seats[seat]?.ws === ws) {
+      room.seats[seat].ws = null;
+      room.game.setConnected(seat, false);
+      pushState(room);
+    }
+    room = null; seat = null;
+  };
 
   const attach = (r, s, token) => {
+    if (room && room !== r) detach();
     const old = r.seats[s]?.ws;
     if (old && old !== ws) { send(old, { t: 'kicked' }); old.close(); }
     r.seats[s] = { token, ws };
@@ -136,6 +212,7 @@ wss.on('connection', ws => {
           }
           if (r.game.state.players.B) {
             // Spiel voll -> zuschauen
+            if (room && room !== r) detach();
             room = r; seat = 'S';
             r.spectators.add(ws);
             send(ws, { t: 'joined', code, seat: 'S', spectator: true });
@@ -147,6 +224,60 @@ wss.on('connection', ws => {
           r.game.setPlayer('B', m.name);
           send(ws, { t: 'joined', code, seat: 'B', token });
           pushState(r);
+          break;
+        }
+        case 'tcreate': {
+          const code = newTourCode();
+          const tr = { t: new Tournament(code), conns: new Map(), viewers: new Set(), lastSeen: new Map(), touched: Date.now() };
+          tournaments.set(code, tr);
+          const token = crypto.randomUUID();
+          const p = tr.t.addPlayer(m.name, token);
+          tour = tr; tpid = p.id;
+          tr.conns.set(p.id, ws);
+          send(ws, { t: 'tjoined', code, token, me: p.id });
+          pushTour(tr);
+          break;
+        }
+        case 'tjoin': {
+          const code = String(m.code || '').toUpperCase().trim();
+          const tr = tournaments.get(code);
+          if (!tr) throw new Error('Kein Turnier mit diesem Code gefunden.');
+          tr.touched = Date.now();
+          let p = tr.t.byToken(m.token);
+          if (!p && tr.t.phase === 'lobby') p = tr.t.addPlayer(m.name, crypto.randomUUID());
+          if (tour && tour !== tr) { if (tpid) tour.conns.delete(tpid); tour.viewers.delete(ws); }
+          tour = tr;
+          if (p) {
+            const old = tr.conns.get(p.id);
+            if (old && old !== ws) send(old, { t: 'kicked' });
+            tr.conns.set(p.id, ws);
+            tr.viewers.delete(ws);
+            tpid = p.id;
+            send(ws, { t: 'tjoined', code, token: p.token, me: p.id });
+          } else {
+            tpid = null;
+            tr.viewers.add(ws);
+            send(ws, { t: 'tjoined', code, me: null, viewer: true });
+          }
+          pushTour(tr);
+          break;
+        }
+        case 'tstart': case 'tkick': {
+          if (!tour || !tpid || tpid !== tour.t.hostId) throw new Error('Nur der Turnierleiter darf das.');
+          if (m.t === 'tstart') { tour.t.start(); openRoundRooms(tour); }
+          else {
+            const id = Number(m.id);
+            const kicked = tour.conns.get(id);
+            tour.t.removePlayer(id);
+            tour.conns.delete(id);
+            if (kicked) { send(kicked, { t: 'tremoved' }); }
+          }
+          tour.touched = Date.now();
+          pushTour(tour);
+          break;
+        }
+        case 'leaveRoom': {
+          detach();
           break;
         }
         default: {
@@ -170,8 +301,14 @@ wss.on('connection', ws => {
             broadcast(room, { t: 'throwResult', result });
             if (result.roundEnd && g.state.phase === 'over') {
               leaderboard.recordGame(g.state).catch(e => console.error('Rangliste speichern:', e.message));
+              const tr = room.tour && tournaments.get(room.tour);
+              if (tr) {
+                const match = tr.t.round?.matches.find(x => x.id === room.matchId);
+                if (match) tourResult(tr, match.id, g.seatOfColor(g.state.winner) === 'A' ? match.a : match.b, false);
+              }
             }
           } else if (m.t === 'rematch') {
+            if (room.tour) throw new Error('Im Turnier gibt es keine Revanche.');
             g.requestRematch(seat);
             pushState(room);
           } else if (m.t === 'ping') {
@@ -185,6 +322,14 @@ wss.on('connection', ws => {
   });
 
   ws.on('close', () => {
+    if (tour) {
+      if (tpid && tour.conns.get(tpid) === ws) {
+        tour.conns.delete(tpid);
+        tour.lastSeen.set(tpid, Date.now());
+        pushTour(tour);
+      }
+      tour.viewers.delete(ws);
+    }
     if (room && seat === 'S') { room.spectators.delete(ws); return; }
     if (!room || room.seats[seat]?.ws !== ws) return;
     room.seats[seat].ws = null;
@@ -193,12 +338,34 @@ wss.on('connection', ws => {
   });
 });
 
+// Turnier: wer zu lange weg ist, verliert sein laufendes Spiel kampflos.
+setInterval(() => {
+  const now = Date.now();
+  for (const tr of tournaments.values()) {
+    if (tr.t.phase !== 'running') continue;
+    for (const m of tr.t.round.matches) {
+      if (m.winner) continue;
+      const room = rooms.get(m.room);
+      if (room && room.game.state.phase === 'over') continue;
+      const gone = id => !isOpen(tr.conns.get(id)) && now - Math.max(tr.lastSeen.get(id) || 0, tr.roundStart || 0) > WALKOVER_MS;
+      const ga = gone(m.a), gb = gone(m.b);
+      if (!ga && !gb) continue;
+      // Beide weg: wer länger weg ist, verliert
+      const loser = ga && gb ? ((tr.lastSeen.get(m.a) || 0) <= (tr.lastSeen.get(m.b) || 0) ? m.a : m.b) : ga ? m.a : m.b;
+      tourResult(tr, m.id, loser === m.a ? m.b : m.a, true);
+    }
+  }
+}, Math.min(5000, WALKOVER_MS / 2)).unref();
+
 // Verwaiste Räume nach 3 h Inaktivität aufräumen.
 setInterval(() => {
   const cutoff = Date.now() - 3 * 3600 * 1000;
   for (const [code, r] of rooms) {
     const anyone = ['A', 'B'].some(s => r.seats[s]?.ws);
     if (!anyone && r.touched < cutoff) rooms.delete(code);
+  }
+  for (const [code, tr] of tournaments) {
+    if (!tr.conns.size && !tr.viewers.size && tr.touched < cutoff) tournaments.delete(code);
   }
 }, 10 * 60 * 1000).unref();
 

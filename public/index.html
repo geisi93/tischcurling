@@ -51,6 +51,7 @@
       <p class="sub">Drei Schultische, zwei Flaschen Eistee, ein Sieger.</p>
       <label class="field">Dein Name <input id="in-name" maxlength="20" placeholder="Name" autocomplete="nickname"></label>
       <button class="big primary" id="btn-create">🌐 Online-Spiel erstellen</button>
+      <button class="big" id="btn-tcreate">🏆 Online-Turnier erstellen</button>
       <div class="row">
         <input id="in-code" maxlength="5" placeholder="CODE" autocapitalize="characters">
         <button class="big" id="btn-join">🔗 Beitreten</button>
@@ -85,6 +86,61 @@
       <button class="link leave" id="btn-cancel">Abbrechen</button>
     </div>
   </section>
+
+  <!-- Turnier -->
+  <section class="screen hidden" id="s-tour">
+    <div class="panel tour">
+      <h2 id="tour-title">🏆 Turnier</h2>
+      <p id="tour-status"></p>
+      <button class="big primary hidden" id="btn-tour-play">▶️ Zu meinem Spiel</button>
+      <div id="tour-invite" class="hidden">
+        <p>Mitspieler scannen den QR-Code:</p>
+        <div class="qr" id="tour-qr"></div>
+        <p>Oder Link bzw. Code schicken:</p>
+        <div class="code" id="tour-code"></div>
+        <div class="linkbox"><input id="tour-link" readonly><button id="btn-tcopy">📋 Kopieren</button></div>
+        <button class="big" id="btn-tshare">📤 Teilen</button>
+      </div>
+      <h3 id="tour-players-title"></h3>
+      <ul class="tour-players" id="tour-players"></ul>
+      <button class="big primary hidden" id="btn-tour-start">🚀 Turnier starten</button>
+      <div id="tour-rounds"></div>
+      <button class="link hidden" id="btn-tour-champ">🎆 Siegerehrung nochmal ansehen</button>
+      <button class="link" id="btn-tour-board">🏆 Rangliste</button>
+      <button class="link" id="btn-tour-leave">Turnier verlassen</button>
+    </div>
+  </section>
+
+  <!-- Siegerehrung -->
+  <div id="celebrate" class="hidden">
+    <canvas id="fireworks"></canvas>
+    <canvas id="confetti"></canvas>
+    <div class="champ">
+      <div class="rays"></div>
+      <svg class="gold-bottle" viewBox="0 0 120 300" aria-hidden="true">
+        <defs>
+          <linearGradient id="gold" x1="0" x2="1">
+            <stop offset="0" stop-color="#8a5a00"/><stop offset=".25" stop-color="#ffd84a"/>
+            <stop offset=".45" stop-color="#fff6c8"/><stop offset=".65" stop-color="#f2b705"/><stop offset="1" stop-color="#7a4c00"/>
+          </linearGradient>
+          <linearGradient id="goldcap" x1="0" x2="1">
+            <stop offset="0" stop-color="#a06a00"/><stop offset=".4" stop-color="#ffe680"/><stop offset="1" stop-color="#8a5a00"/>
+          </linearGradient>
+        </defs>
+        <rect x="36" y="6" width="48" height="30" rx="6" fill="url(#goldcap)"/>
+        <rect x="36" y="14" width="48" height="2" fill="#7a4c00" opacity=".5"/><rect x="36" y="24" width="48" height="2" fill="#7a4c00" opacity=".5"/>
+        <path fill="url(#gold)" d="M40 36 h40 v10 C80 62 104 72 104 104 C104 124 96 132 96 146 C96 160 106 168 106 188 L106 270 C106 286 96 294 80 294 L40 294 C24 294 14 286 14 270 L14 188 C14 168 24 160 24 146 C24 132 16 124 16 104 C16 72 40 62 40 46 Z"/>
+        <path fill="#fff" opacity=".45" d="M30 110 C28 90 38 78 46 70 C40 84 36 96 36 112 Z M28 196 C28 182 32 176 36 172 L36 270 C32 268 28 262 28 254 Z"/>
+        <text x="60" y="232" text-anchor="middle" font-size="34" font-weight="900" fill="#7a4c00" opacity=".55">1</text>
+      </svg>
+      <div class="champ-text">
+        <div class="champ-sub">Turniersieger</div>
+        <div class="champ-name" id="champ-name"></div>
+        <div class="champ-me" id="champ-me"></div>
+      </div>
+      <button class="big primary" id="btn-celebrate-close">Weiter</button>
+    </div>
+  </div>
 
   <!-- Schere Stein Papier -->
   <section class="screen hidden" id="s-rps">
@@ -135,6 +191,7 @@
       <div id="over-history"></div>
       <p id="over-wait"></p>
       <button class="big primary" id="btn-rematch">🔁 Revanche</button>
+      <button class="big primary hidden" id="btn-over-tour">🏆 Zurück zum Turnier</button>
       <button class="link" id="btn-over-board">🏆 Rangliste</button>
       <button class="link" id="btn-over-menu">Hauptmenü</button>
     </div>
@@ -147,6 +204,7 @@
       <div class="tabs" id="board-tabs">
         <button data-tab="top" class="on">Bestenliste</button>
         <button data-tab="games">Letzte Spiele</button>
+        <button data-tab="champions">Turniersieger</button>
       </div>
       <p class="sub" id="board-sub"></p>
       <div id="board-list"></div>
@@ -169,6 +227,7 @@
         <li>Bei einem ungültigen Zug kommt nur die geschossene Flasche weg. Alle anderen bleiben, wo sie stehen.</li>
         <li>Wertung am Ende: auf dem roten Band <b>2</b>, dahinter <b>1</b>, im großen Kreis <b>5</b>, in einem kleinen Kreis <b>10</b> Punkte. Mehr als die Hälfte des Flaschenbodens muss drin sein. Jede Flasche zählt nur einmal.</li>
         <li>Unentschieden? <b>Stechen</b>: Tisch abräumen, 1 Zug gegen 1 Zug. Im ersten Stechen beginnt Orange, danach abwechselnd.</li>
+        <li><b>Online-Turnier</b> ab 4 Spielern: K.-o.-System mit zufälligen Paarungen, der Sieger kommt weiter. Bei ungerader Zahl bekommt jemand ein Freilos. Wer im laufenden Spiel länger als 2 Minuten weg ist, verliert kampflos.</li>
       </ul>
       <h3>Steuerung</h3>
       <p>Flasche anklicken bzw. antippen und ziehen. Langsam loslassen = nur hinstellen. Mit Schwung loslassen = Wurf. 🎥 wechselt die Kamera.</p>
